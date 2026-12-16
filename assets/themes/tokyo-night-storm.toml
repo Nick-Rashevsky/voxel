@@ -1,0 +1,33 @@
+[metadata]
+id = "tokyo-night-storm"
+name = "Tokyo Night Storm"
+author = "Enkia"
+description = "Storm palette with slate blue panels"
+version = 1
+dark = true
+
+[colors]
+background = "#24283B"
+surface = "#1F2335"
+surface_alt = "#292E42"
+overlay = "#3B4261"
+text = "#C0CAF5"
+text_secondary = "#A9B1D6"
+text_disabled = "#858FBA"
+accent = "#7AA2F7"
+accent_hover = "#7DCFFF"
+accent_text = "#24283B"
+border = "#414868"
+separator = "#3B4261"
+selection = "#33467C"
+selection_text = "#C0CAF5"
+hover = "#3B4261"
+active = "#414868"
+success = "#9ECE6A"
+warning = "#E0AF68"
+error = "#F7768E"
+info = "#7DCFFF"
+
+[style]
+rounding = 6.0
+border_width = 1.0

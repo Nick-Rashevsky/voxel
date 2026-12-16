@@ -1,0 +1,33 @@
+[metadata]
+id = "solarized-light"
+name = "Solarized Light"
+author = "Ethan Schoonover"
+description = "Solarized light base with blue accents"
+version = 1
+dark = false
+
+[colors]
+background = "#FDF6E3"
+surface = "#EEE8D5"
+surface_alt = "#F5EEDA"
+overlay = "#E8DFC8"
+text = "#073642"
+text_secondary = "#49636B"
+text_disabled = "#586E75"
+accent = "#006590"
+accent_hover = "#006D68"
+accent_text = "#FDF6E3"
+border = "#B3B6A8"
+separator = "#CEC9B8"
+selection = "#DFD8C4"
+selection_text = "#073642"
+hover = "#E8DFC8"
+active = "#DFD8C4"
+success = "#556000"
+warning = "#7C5300"
+error = "#A72E28"
+info = "#006590"
+
+[style]
+rounding = 6.0
+border_width = 1.0

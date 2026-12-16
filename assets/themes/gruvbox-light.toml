@@ -1,0 +1,33 @@
+[metadata]
+id = "gruvbox-light"
+name = "Gruvbox Light"
+author = "Pavel Pertsev"
+description = "Retro light palette with warm tones"
+version = 1
+dark = false
+
+[colors]
+background = "#FBF1C7"
+surface = "#F9F5D7"
+surface_alt = "#EBDBB2"
+overlay = "#D5C4A1"
+text = "#3C3836"
+text_secondary = "#504945"
+text_disabled = "#665C54"
+accent = "#8F3F71"
+accent_hover = "#9D0006"
+accent_text = "#FBF2C7"
+border = "#BDAE93"
+separator = "#BDAE93"
+selection = "#D5C4A1"
+selection_text = "#3C3836"
+hover = "#D5C4A1"
+active = "#C9B68F"
+success = "#556004"
+warning = "#794900"
+error = "#9D0006"
+info = "#076678"
+
+[style]
+rounding = 6.0
+border_width = 1.0

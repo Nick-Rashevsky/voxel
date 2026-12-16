@@ -1,0 +1,33 @@
+[metadata]
+id = "rose-pine-moon"
+name = "Rosé Pine Moon"
+author = "Rosé Pine"
+description = "Muted rose palette on a moonlit base"
+version = 1
+dark = true
+
+[colors]
+background = "#232136"
+surface = "#2A273F"
+surface_alt = "#393552"
+overlay = "#44415A"
+text = "#E0DEF4"
+text_secondary = "#908CAA"
+text_disabled = "#908CAA"
+accent = "#EA9A97"
+accent_hover = "#C4A7E7"
+accent_text = "#232136"
+border = "#56526E"
+separator = "#44415A"
+selection = "#44415A"
+selection_text = "#E0DEF4"
+hover = "#393552"
+active = "#44415A"
+success = "#9CCFD8"
+warning = "#F6C177"
+error = "#EB6F92"
+info = "#9CCFD8"
+
+[style]
+rounding = 6.0
+border_width = 1.0

@@ -1,0 +1,33 @@
+[metadata]
+id = "nord"
+name = "Nord"
+author = "Arctic Ice Studio and Sven Greb"
+description = "Polar Night with Frost accents"
+version = 1
+dark = true
+
+[colors]
+background = "#2E3440"
+surface = "#3B4252"
+surface_alt = "#434C5E"
+overlay = "#4C566A"
+text = "#ECEFF4"
+text_secondary = "#D8DEE9"
+text_disabled = "#A5B1C3"
+accent = "#88C0D0"
+accent_hover = "#8FBCBB"
+accent_text = "#2E3440"
+border = "#616E88"
+separator = "#4C566A"
+selection = "#4C566A"
+selection_text = "#ECEFF4"
+hover = "#4C566A"
+active = "#4C566A"
+success = "#A3BE8C"
+warning = "#EBCB8B"
+error = "#D08791"
+info = "#81A1C1"
+
+[style]
+rounding = 6.0
+border_width = 1.0

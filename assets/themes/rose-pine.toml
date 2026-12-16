@@ -1,0 +1,33 @@
+[metadata]
+id = "rose-pine"
+name = "Rosé Pine"
+author = "Rosé Pine"
+description = "Muted rose palette on a dark base"
+version = 1
+dark = true
+
+[colors]
+background = "#191724"
+surface = "#1F1D2E"
+surface_alt = "#26233A"
+overlay = "#2A283E"
+text = "#E0DEF4"
+text_secondary = "#908CAA"
+text_disabled = "#908CAA"
+accent = "#EBBCBA"
+accent_hover = "#C4A7E7"
+accent_text = "#191724"
+border = "#524F67"
+separator = "#403D52"
+selection = "#403D52"
+selection_text = "#E0DEF4"
+hover = "#2A283E"
+active = "#403D52"
+success = "#9CCFD8"
+warning = "#F6C177"
+error = "#EB6F92"
+info = "#C4A7E7"
+
+[style]
+rounding = 6.0
+border_width = 1.0

@@ -1,0 +1,33 @@
+[metadata]
+id = "catppuccin-macchiato"
+name = "Catppuccin Macchiato"
+author = "Catppuccin"
+description = "Pastels on a dark blue base"
+version = 1
+dark = true
+
+[colors]
+background = "#24273A"
+surface = "#1E2030"
+surface_alt = "#363A4F"
+overlay = "#494D64"
+text = "#CAD3F5"
+text_secondary = "#A5ADCB"
+text_disabled = "#8087A2"
+accent = "#8AADF4"
+accent_hover = "#91D7E3"
+accent_text = "#24273A"
+border = "#5B6078"
+separator = "#494D64"
+selection = "#494D64"
+selection_text = "#CAD3F5"
+hover = "#494D64"
+active = "#5B6078"
+success = "#A6DA95"
+warning = "#EED49F"
+error = "#ED8796"
+info = "#8BD5CA"
+
+[style]
+rounding = 6.0
+border_width = 1.0

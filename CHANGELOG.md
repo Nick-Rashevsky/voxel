@@ -1,0 +1,19 @@
+# Voxel 0.9.0-beta.2
+
+## Русский
+
+- В настройках 3D доступны Basic и Advanced. Авто учитывает возможности видеокарты. Профиль «Производительность» рассчитан на слабые GPU. Удалён экспериментальный внешний рендерер.
+- В 2D и MPR можно перемещать измерение за линию, менять точки и сразу видеть результат. Delete удаляет выделенное измерение, Esc отменяет перенос, Ctrl+Z отменяет последнее изменение на текущем срезе.
+- В Vault геометрия и подписи измерений исходных срезов и ортогональных MPR сохраняются в зашифрованном индексе. Вне Vault и на наклонных MPR измерения действуют в пределах сеанса.
+- Добавлено обезличивание метаданных при экспорте копий DICOM. Пиксели, включая встроенные надписи, сохраняются.
+- В разделе «О программе» доступны лицензии, история изменений и копирование технической информации без данных исследования.
+- Статус Beta. Требуется аппаратная приёмка. Обновления из приложения пока недоступны.
+
+## English
+
+- Basic and Advanced are available in 3D settings. Auto uses the adapter capabilities. Performance targets low-power GPUs. The external experimental renderer has been removed.
+- Drag a measurement or its handles in 2D and MPR. Delete removes the selected mark, Esc cancels a drag and Ctrl+Z undoes a change on the current slice.
+- Vault saves source and orthogonal MPR annotations in its encrypted index. Non-Vault and oblique measurements last for the current session.
+- DICOM export can de-identify metadata in copies. Pixel data, including any burned-in text, stays unchanged.
+- About provides licenses, release notes and a way to copy technical information without study data.
+- Beta build pending hardware verification. In-app updates are unavailable.

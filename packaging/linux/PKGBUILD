@@ -1,0 +1,22 @@
+pkgname=voxel-dicom
+pkgver=0.9.0beta2.wbvr02
+pkgrel=1
+pkgdesc='Voxel DICOM viewer (WBVR-02 test build)'
+arch=('x86_64')
+license=('GPL-3.0-only')
+install=voxel-arch.install
+depends=("glibc>=${VOXEL_GLIBC:?}" 'gcc-libs' 'ca-certificates' 'libglvnd' 'libx11'
+         'libxcb' 'libxcursor' 'libxi' 'libxrender' 'libxkbcommon' 'libxkbcommon-x11'
+         'wayland' 'coreutils' 'findutils')
+optdepends=('dbus: desktop color scheme and title-bar buttons'
+            'glib2: desktop title-bar font preferences'
+            'fontconfig: system title-bar fonts')
+options=('!strip' '!debug' '!purge' '!zipman')
+
+package() {
+    cp -a --no-preserve=ownership "$VOXEL_PAYLOAD/usr" "$pkgdir/"
+    install -Dm644 "$VOXEL_PAYLOAD/usr/share/doc/voxel-dicom/LICENSE" \
+        "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    # Staging under a private umask must not restrict the installed payload.
+    find "$pkgdir/usr" \( -type d -o -type f \) -exec chmod a=rX,u+w {} +
+}

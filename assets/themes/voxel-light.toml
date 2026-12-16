@@ -1,0 +1,33 @@
+[metadata]
+id = "voxel-light"
+name = "Voxel Light"
+author = "Voxel"
+description = "Light Voxel interface"
+version = 1
+dark = false
+
+[colors]
+background = "#E9EFF4"
+surface = "#F8FAFC"
+surface_alt = "#E3ECF3"
+overlay = "#DCE9F0"
+text = "#172C3C"
+text_secondary = "#405A6C"
+text_disabled = "#5C7385"
+accent = "#00736C"
+accent_hover = "#00645C"
+accent_text = "#FFFFFF"
+border = "#B0C2CF"
+separator = "#BCCBD6"
+selection = "#C8E6E4"
+selection_text = "#183638"
+hover = "#D6E7F1"
+active = "#BADBD9"
+success = "#216C43"
+warning = "#8B4F09"
+error = "#A82932"
+info = "#195F9E"
+
+[style]
+rounding = 6.0
+border_width = 1.0

@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+appdir="${APPDIR:-$(dirname -- "$(readlink -f -- "$0")")}"
+exec "$appdir/usr/bin/voxel" "$@"

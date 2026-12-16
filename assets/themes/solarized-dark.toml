@@ -1,0 +1,33 @@
+[metadata]
+id = "solarized-dark"
+name = "Solarized Dark"
+author = "Ethan Schoonover"
+description = "Solarized dark base with cyan accents"
+version = 1
+dark = true
+
+[colors]
+background = "#002B36"
+surface = "#073642"
+surface_alt = "#0B3C46"
+overlay = "#174752"
+text = "#EEE8D5"
+text_secondary = "#93A1A1"
+text_disabled = "#839496"
+accent = "#2AA198"
+accent_hover = "#859900"
+accent_text = "#002B36"
+border = "#586E75"
+separator = "#385A63"
+selection = "#145460"
+selection_text = "#EEE8D5"
+hover = "#174752"
+active = "#145460"
+success = "#859900"
+warning = "#B58900"
+error = "#DC7059"
+info = "#69AFE0"
+
+[style]
+rounding = 6.0
+border_width = 1.0

@@ -1,0 +1,11 @@
+[Application]
+name=org.voxeldicom.Viewer
+runtime=org.freedesktop.Platform/x86_64/25.08
+sdk=org.freedesktop.Sdk/x86_64/25.08
+command=voxel
+
+[Context]
+shared=network;ipc;
+sockets=wayland;fallback-x11;
+devices=dri;
+filesystems=home;/media:ro;/mnt:ro;/run/media:ro;

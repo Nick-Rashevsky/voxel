@@ -1,0 +1,33 @@
+[metadata]
+id = "voxel-dark"
+name = "Voxel Dark"
+author = "Voxel"
+description = "Dark default Voxel interface"
+version = 1
+dark = true
+
+[colors]
+background = "#0A1018"
+surface = "#0F1722"
+surface_alt = "#182331"
+overlay = "#253646"
+text = "#E7EFF7"
+text_secondary = "#94A7BA"
+text_disabled = "#6E869B"
+accent = "#62E2D5"
+accent_hover = "#84F1E3"
+accent_text = "#0A1018"
+border = "#273747"
+separator = "#273747"
+selection = "#123035"
+selection_text = "#E7EFF7"
+hover = "#253646"
+active = "#123035"
+success = "#62E2D5"
+warning = "#E5AE75"
+error = "#F49C95"
+info = "#62A8F7"
+
+[style]
+rounding = 6.0
+border_width = 1.0

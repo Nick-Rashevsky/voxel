@@ -1,0 +1,33 @@
+[metadata]
+id = "rose-pine-dawn"
+name = "Rosé Pine Dawn"
+author = "Rosé Pine"
+description = "Warm light palette"
+version = 1
+dark = false
+
+[colors]
+background = "#FAF4ED"
+surface = "#FFFAF3"
+surface_alt = "#F2E9E1"
+overlay = "#DFDAD9"
+text = "#575279"
+text_secondary = "#625D83"
+text_disabled = "#797593"
+accent = "#907AA9"
+accent_hover = "#786397"
+accent_text = "#26233A"
+border = "#CECACD"
+separator = "#DFDAD9"
+selection = "#DFDAD9"
+selection_text = "#575279"
+hover = "#F2E9E1"
+active = "#DFDAD9"
+success = "#286983"
+warning = "#895200"
+error = "#B4637A"
+info = "#286983"
+
+[style]
+rounding = 6.0
+border_width = 1.0

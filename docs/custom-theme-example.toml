@@ -1,0 +1,20 @@
+[metadata]
+id = "contrast-indigo"
+name = "Контрастный индиго"
+author = "Voxel"
+description = "Тёмная палитра с акцентом индиго / Dark palette with an indigo accent"
+version = 1
+dark = true
+
+[colors]
+background = "#101326"
+surface = "#1A1F39"
+text = "#F0F2FF"
+accent = "#A5B4FC"
+border = "#525B85"
+selection = "#323D70"
+warning = "#FCD38D"
+error = "#FFA6BA"
+
+[style]
+rounding = 7.0

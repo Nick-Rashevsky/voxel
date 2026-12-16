@@ -1,0 +1,33 @@
+[metadata]
+id = "gruvbox-dark"
+name = "Gruvbox Dark"
+author = "Pavel Pertsev"
+description = "Retro dark palette with warm tones"
+version = 1
+dark = true
+
+[colors]
+background = "#282828"
+surface = "#1D2021"
+surface_alt = "#3C3836"
+overlay = "#504945"
+text = "#EBDBB2"
+text_secondary = "#D5C4A1"
+text_disabled = "#A89984"
+accent = "#FABD2F"
+accent_hover = "#FE8019"
+accent_text = "#282828"
+border = "#665C54"
+separator = "#504945"
+selection = "#504945"
+selection_text = "#EBDBB2"
+hover = "#504945"
+active = "#665C54"
+success = "#B8BB26"
+warning = "#FABD2F"
+error = "#FB4934"
+info = "#83A598"
+
+[style]
+rounding = 6.0
+border_width = 1.0

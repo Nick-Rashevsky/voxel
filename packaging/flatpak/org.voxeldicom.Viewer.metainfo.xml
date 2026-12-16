@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.voxeldicom.Viewer</id>
+  <name>Voxel</name>
+  <name xml:lang="ru">Воксель</name>
+  <summary>View DICOM studies and reconstruct volumes</summary>
+  <summary xml:lang="ru">Просмотр исследований DICOM и объёмных реконструкций</summary>
+  <project_license>GPL-3.0-only</project_license>
+  <metadata_license>CC0-1.0</metadata_license>
+  <launchable type="desktop-id">org.voxeldicom.Viewer.desktop</launchable>
+  <description>
+    <p>Open local DICOM files and ZIP archives or retrieve studies from PACS.
+    Inspect images with measurement tools, multiplanar views and interactive 3D rendering.</p>
+    <p xml:lang="ru">Открывайте локальные файлы DICOM и ZIP-архивы или загружайте исследования из PACS.
+    Просматривайте снимки с инструментами измерения, мультипланарной и интерактивной 3D-реконструкцией.</p>
+  </description>
+  <categories><category>Graphics</category><category>Viewer</category><category>MedicalSoftware</category></categories>
+  <provides><mediatype>application/dicom</mediatype></provides>
+  <releases><release version="0.9.0-beta.2" date="2026-11-23"/></releases>
+</component>

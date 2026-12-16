@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Voxel
+Name[ru]=Воксель
+GenericName=DICOM Viewer
+GenericName[ru]=Просмотрщик DICOM
+Comment=View DICOM studies and 3D reconstructions
+Comment[ru]=Просмотр исследований DICOM и 3D-реконструкций
+Exec=voxel %F
+Icon=org.voxeldicom.Viewer
+StartupWMClass=org.voxeldicom.Viewer
+Terminal=false
+Categories=Graphics;Viewer;MedicalSoftware;
+MimeType=application/dicom;

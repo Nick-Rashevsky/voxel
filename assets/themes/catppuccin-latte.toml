@@ -1,0 +1,33 @@
+[metadata]
+id = "catppuccin-latte"
+name = "Catppuccin Latte"
+author = "Catppuccin"
+description = "Pastel light palette"
+version = 1
+dark = false
+
+[colors]
+background = "#EFF1F5"
+surface = "#E6E9EF"
+surface_alt = "#DCE0E8"
+overlay = "#CCD0DA"
+text = "#4C4F69"
+text_secondary = "#5C5F77"
+text_disabled = "#6C6F85"
+accent = "#1E66F5"
+accent_hover = "#209FB5"
+accent_text = "#EFF1F5"
+border = "#9CA0B0"
+separator = "#ACADBD"
+selection = "#CCD0DA"
+selection_text = "#4C4F69"
+hover = "#CCD0DA"
+active = "#BCC0CC"
+success = "#397216"
+warning = "#8D5100"
+error = "#D20F39"
+info = "#245A8C"
+
+[style]
+rounding = 6.0
+border_width = 1.0

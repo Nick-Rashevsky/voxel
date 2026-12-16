@@ -1,0 +1,33 @@
+[metadata]
+id = "tokyo-night"
+name = "Tokyo Night"
+author = "Enkia"
+description = "Night palette with cool blue accents"
+version = 1
+dark = true
+
+[colors]
+background = "#1A1B26"
+surface = "#16161E"
+surface_alt = "#24283B"
+overlay = "#292E42"
+text = "#C0CAF5"
+text_secondary = "#A9B1D6"
+text_disabled = "#787FA0"
+accent = "#7AA2F7"
+accent_hover = "#7DCFFF"
+accent_text = "#1A1B26"
+border = "#414868"
+separator = "#292E42"
+selection = "#33467C"
+selection_text = "#C0CAF5"
+hover = "#292E42"
+active = "#3B4261"
+success = "#9ECE6A"
+warning = "#E0AF68"
+error = "#F7768E"
+info = "#7DCFFF"
+
+[style]
+rounding = 6.0
+border_width = 1.0

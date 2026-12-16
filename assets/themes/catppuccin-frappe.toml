@@ -1,0 +1,33 @@
+[metadata]
+id = "catppuccin-frappe"
+name = "Catppuccin Frappé"
+author = "Catppuccin"
+description = "Muted pastel palette"
+version = 1
+dark = true
+
+[colors]
+background = "#303446"
+surface = "#292C3C"
+surface_alt = "#414559"
+overlay = "#51576D"
+text = "#C6D0F5"
+text_secondary = "#B5BFE2"
+text_disabled = "#A5ADCE"
+accent = "#8CAAEE"
+accent_hover = "#99D1DB"
+accent_text = "#232634"
+border = "#626880"
+separator = "#51576D"
+selection = "#51576D"
+selection_text = "#C6D0F5"
+hover = "#51576D"
+active = "#626880"
+success = "#A6D189"
+warning = "#E5C890"
+error = "#E78284"
+info = "#81C8BE"
+
+[style]
+rounding = 6.0
+border_width = 1.0

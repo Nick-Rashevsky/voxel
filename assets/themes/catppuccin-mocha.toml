@@ -1,0 +1,33 @@
+[metadata]
+id = "catppuccin-mocha"
+name = "Catppuccin Mocha"
+author = "Catppuccin"
+description = "Pastels on a deep dark base"
+version = 1
+dark = true
+
+[colors]
+background = "#1E1E2E"
+surface = "#181825"
+surface_alt = "#313244"
+overlay = "#45475A"
+text = "#CDD6F4"
+text_secondary = "#BAC2DE"
+text_disabled = "#9399B2"
+accent = "#89B4FA"
+accent_hover = "#89DCEB"
+accent_text = "#1E1E2E"
+border = "#585B70"
+separator = "#45475A"
+selection = "#45475A"
+selection_text = "#CDD6F4"
+hover = "#45475A"
+active = "#585B70"
+success = "#A6E3A1"
+warning = "#F9E2AF"
+error = "#F38BA8"
+info = "#94E2D5"
+
+[style]
+rounding = 6.0
+border_width = 1.0

@@ -1,0 +1,18 @@
+_voxel_fix_private_directory() {
+    if [ -d "$1" ] && [ ! -L "$1" ] && [ "$(stat -c '%a' "$1")" = 700 ]; then
+        chmod 0755 "$1"
+    fi
+}
+
+pre_upgrade() {
+    [ "$2" = 0.9.0beta1-3 ] || return 0
+
+    # Pacman preserves existing directory modes during extraction.
+    if [ -d usr/lib/voxel ] && [ ! -L usr/lib/voxel ]; then
+        _voxel_fix_private_directory usr/lib/voxel
+    fi
+    if [ -d usr/share/doc/voxel-dicom ] && [ ! -L usr/share/doc/voxel-dicom ]; then
+        find usr/share/doc/voxel-dicom -type d -perm 0700 -exec chmod 0755 {} +
+    fi
+    _voxel_fix_private_directory usr/share/licenses/voxel-dicom
+}

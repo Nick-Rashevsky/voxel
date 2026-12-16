@@ -1,0 +1,33 @@
+[metadata]
+id = "tokyo-night-day"
+name = "Tokyo Night Day"
+author = "Enkia"
+description = "Day palette with ink blue accents"
+version = 1
+dark = false
+
+[colors]
+background = "#D5D6DB"
+surface = "#DFE0E5"
+surface_alt = "#CBCDD8"
+overlay = "#B6BAC9"
+text = "#343B58"
+text_secondary = "#4C536E"
+text_disabled = "#585F77"
+accent = "#34548A"
+accent_hover = "#166775"
+accent_text = "#DFE0E5"
+border = "#9DA4B9"
+separator = "#A8ADBF"
+selection = "#B4BFDC"
+selection_text = "#343B58"
+hover = "#C1C6D6"
+active = "#B4BFDC"
+success = "#485E30"
+warning = "#8F5E15"
+error = "#8C4351"
+info = "#0F4B6E"
+
+[style]
+rounding = 6.0
+border_width = 1.0

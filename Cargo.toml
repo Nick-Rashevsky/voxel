@@ -1,0 +1,77 @@
+[package]
+name = "voxel-dicom"
+version = "0.9.0-beta.2-wbvr-02"
+edition = "2024"
+license = "GPL-3.0-only"
+rust-version = "1.88"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+jpeg-ls = ["dicom-pixeldata/charls"]
+
+[dependencies]
+anyhow = "1"
+argon2 = { version = "0.5", features = ["zeroize"] }
+chacha20poly1305 = { version = "0.10", features = ["std"] }
+fs2 = "0.4"
+getrandom = "0.3"
+hkdf = "0.12"
+same-file = "1"
+sha2 = "0.10"
+zeroize = { version = "1", features = ["std"] }
+zstd = "0.13"
+bytemuck = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+dicom-core = "0.10.1"
+dicom-encoding = "0.10.1"
+dicom-object = "0.10.1"
+dicom-parser = "0.10.1"
+dicom-pixeldata = { version = "0.10.1", features = ["image", "openjp2"] }
+dicom-transfer-syntax-registry = "0.10.1"
+dicom-ul = "0.10.1"
+eframe = { version = "0.33.3", default-features = false, features = ["wgpu", "glow", "default_fonts", "x11", "wayland"] }
+glam = "0.30"
+half = { version = "2.7", features = ["bytemuck"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+memchr = "2"
+mime = "0.3"
+num-traits = "0.2"
+pollster = "0.4"
+quick-xml = "0.41"
+rayon = "1.11"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-native-roots"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3.27"
+toml = { version = "0.9", default-features = false, features = ["parse", "display", "serde"] }
+url = "2"
+walkdir = "2"
+zip = { version = "7.4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+wgpu = { version = "27.0.1", default-features = false, features = ["wgsl", "gles"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+wgpu = { version = "27.0.1", default-features = false, features = ["vulkan", "metal"] }
+
+[target.'cfg(any(target_os = "linux", windows))'.dependencies]
+# Match wgpu-hal's Vulkan types for documented native memory queries.
+ash = { version = "0.38", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Supply an Adwaita frame when a Wayland compositor delegates decorations to the client.
+winit = { version = "0.30.13", default-features = false, features = ["wayland-csd-adwaita"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6.1", features = ["native-activity"] }
+eframe = { version = "0.33.3", default-features = false, features = ["android-native-activity"] }
+jni = "0.22.4"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58.0", features = ["implement", "Win32_Storage_Imapi", "Win32_System_Com", "Win32_System_Variant"] }
+windows-core = "0.58.0"
+wgpu = { version = "27.0.1", default-features = false, features = ["dx12"] }
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming", "Win32_System_SystemInformation", "Win32_System_Console"] }
+
+[profile.dev.package.voxel-dicom]
+opt-level = 2

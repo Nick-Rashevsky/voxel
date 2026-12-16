@@ -1,0 +1,33 @@
+[metadata]
+id = "one-dark"
+name = "One Dark"
+author = "GitHub / Atom"
+description = "Atom One Dark with blue accents"
+version = 1
+dark = true
+
+[colors]
+background = "#282C34"
+surface = "#21252B"
+surface_alt = "#303640"
+overlay = "#353B45"
+text = "#ABB2BF"
+text_secondary = "#9DA5B4"
+text_disabled = "#818A9D"
+accent = "#61AFEF"
+accent_hover = "#56B6C2"
+accent_text = "#282C34"
+border = "#4B5263"
+separator = "#3E4451"
+selection = "#3E4451"
+selection_text = "#C8CCD4"
+hover = "#353B45"
+active = "#3E4451"
+success = "#98C379"
+warning = "#E5C07B"
+error = "#E06C75"
+info = "#C678DD"
+
+[style]
+rounding = 6.0
+border_width = 1.0
