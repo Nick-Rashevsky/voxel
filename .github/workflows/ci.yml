@@ -1,0 +1,13 @@
+name: Desktop checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: cargo check --locked --features jpeg-ls --all-targets
+      - run: cargo test --locked --release --features jpeg-ls -- --test-threads=1

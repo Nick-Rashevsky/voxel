@@ -1,4 +1,11 @@
-# Voxel 0.9.0-beta.2
+# Voxel changelog
+
+## 1.0.0 — Desktop
+
+- Unified branding, About links, Windows setup and Linux Universal packaging. Signed update checks require an owner key. No changes to rendering or clinical algorithms.
+- Единое название, ссылки в разделе «О программе», установщик Windows и архив Linux Universal. Для проверки подписи обновлений нужен ключ владельца. Рендеринг и клинические алгоритмы сохранены.
+
+## 0.9.0-beta.2
 
 ## Русский
 

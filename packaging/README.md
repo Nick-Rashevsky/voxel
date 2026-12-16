@@ -1,10 +1,27 @@
-# Packaging Voxel 0.9 Public Beta 2
+# Build Voxel Desktop
 
-Use the release build with the `jpeg-ls` feature for each platform. The installer recipes consume staged binaries and runtime files.
+Use a clean Linux x86-64 checkout with rustup (the toolchain is pinned),
+GCC/G++, make, CMake 3.x, Python ≥3.11, zstd and NSIS 3 with Unicode support.
+On Ubuntu install build-essential, cmake, pkg-config, python3, zstd and nsis.
+Use the exact LLVM-MinGW UCRT archive and SHA-256 from
+[the manual workflow](../.github/workflows/release.yml). Extract it to a
+dedicated directory and export LLVM_MINGW pointing at its absolute path.
 
-- **Windows x64**. Place the executable as `Voxel.exe` in the payload, along with its C++ runtime DLLs, the release README and `licenses/third-party.zip`. Run NSIS with the absolute paths to the payload, the output EXE and `assets/voxel.ico` as `PAYLOAD`, `OUTPUT` and `ICON`.
-- **Linux x86-64**. Stage the ELF under `usr/lib/voxel/voxel-dicom`, the launcher under `usr/bin/voxel`, and the desktop entry, icon and documentation under `usr/share`. The RPM spec and PKGBUILD read the staging root from `VOXEL_PAYLOAD`. Set the minimum glibc version from the ELF symbol requirements through the `voxel_glibc` RPM macro or `VOXEL_GLIBC` for Arch. For Debian, use the same staged files with the package control metadata and `dpkg-deb`.
-- **AppImage x86-64**. Use the same Linux payload. Install `linux/AppRun` as an executable at the AppDir root and link the Voxel desktop entry, icon and `.DirIcon` there. Run `ARCH=x86_64 appimagetool --runtime-file /path/to/runtime-x86_64 Voxel.AppDir Voxel-0.9.0-beta.2-linux-x86_64.AppImage`.
-- **Android ARM64**. Build with `cargo build --locked --release --lib --features jpeg-ls --target aarch64-linux-android` and Android NDK r28 or newer for API 26. Package the manifest, Java activity and resources from `platform/android` with the Android SDK. Store the native libraries uncompressed and use `zipalign -P 16` before signing. An update must retain the application ID and signing certificate with a higher version code.
+```bash
+cargo check --locked --all-targets --features jpeg-ls
+cargo test --locked --release --features jpeg-ls -- --test-threads=1
+cargo build --locked --release --features jpeg-ls --bin voxel-dicom
+rustup target add x86_64-pc-windows-gnullvm
+export PATH="$PATH:$LLVM_MINGW/bin"
+source packaging/windows/cross.sh
+cargo build --locked --release --features jpeg-ls --bin voxel-dicom --target x86_64-pc-windows-gnullvm
+python3 tools/release.py
+(cd dist && sha256sum -c SHA256SUMS.txt)
+```
 
-Dependency license notices accompany each binary package. Include `linux/Cantarell-OFL.txt` in the Linux notices for the font embedded in the Wayland decorations. Voxel Desktop is GPL-3.0-only. Package LICENSE, THIRD_PARTY_LICENSES, licenses/third-party.zip, CHANGELOG.md, Voxel.md, README.md, docs/ANONYMIZATION.md and the theme and Vault documentation.
+To refresh notices, run cargo tree --locked --features jpeg-ls for both
+targets (use --target), then set CARGO_HOME to your registry root,
+RUST_NOTICES to $(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html
+and LLVM_NOTICES to $LLVM_MINGW/LICENSE.TXT and run python3 tools/third_party.py
+on Debian with the common license texts installed. Review the diff before building.
+Check [release instructions](../docs/RELEASE.md) before distribution.

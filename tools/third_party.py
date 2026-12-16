@@ -17,7 +17,7 @@ for label,target in [('Linux','x86_64-unknown-linux-gnu'),('Windows','x86_64-pc-
         meta=tomllib.loads((crate/'Cargo.toml').read_text())['package']
         assert meta.get('license')==v,name
         d.setdefault(name,[v,meta.get('repository',''),[],crate])[2].append(label)
-header="""Voxel Desktop 0.9.0-beta.2 • GPL-3.0-only
+header="""Voxel • GPL-3.0-only
 This software is based in part on the work of the Independent JPEG Group.
 Third-party works retain their respective copyrights and licences.
 See licenses/third-party.zip for original notices, fonts, Rust, LLVM and theme terms.

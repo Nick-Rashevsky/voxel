@@ -1,6 +1,8 @@
 [package]
 name = "voxel-dicom"
-version = "0.9.0-beta.2-wbvr-02"
+version = "1.0.0"
+authors = ["Nick Rashevsky"]
+repository = "https://github.com/Nick-Rashevsky/voxel"
 edition = "2024"
 license = "GPL-3.0-only"
 rust-version = "1.88"
@@ -12,6 +14,9 @@ crate-type = ["rlib", "cdylib"]
 jpeg-ls = ["dicom-pixeldata/charls"]
 
 [dependencies]
+ring = "0.17"
+semver = "1"
+tar = { version = "0.4", default-features = false }
 anyhow = "1"
 argon2 = { version = "0.5", features = ["zeroize"] }
 chacha20poly1305 = { version = "0.10", features = ["std"] }
@@ -59,6 +64,7 @@ wgpu = { version = "27.0.1", default-features = false, features = ["vulkan", "me
 ash = { version = "0.38", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs", "process"] }
 # Supply an Adwaita frame when a Wayland compositor delegates decorations to the client.
 winit = { version = "0.30.13", default-features = false, features = ["wayland-csd-adwaita"] }
 

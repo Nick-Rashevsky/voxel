@@ -87,17 +87,15 @@ impl fmt::Display for LocalizedError {
 
 impl std::error::Error for LocalizedError {}
 
+pub const APP_NAME: &str = "Voxel";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub fn app_name() -> &'static str {
-    tr("Воксель", "Voxel")
+    APP_NAME
 }
 
 pub fn window_title() -> String {
-    format!(
-        "{} {} · {}",
-        app_name(),
-        env!("CARGO_PKG_VERSION"),
-        tr("Просмотр DICOM", "DICOM Viewer")
-    )
+    format!("{APP_NAME} {VERSION}")
 }
 
 macro_rules! localized_format {

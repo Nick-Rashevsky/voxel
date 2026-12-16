@@ -21,6 +21,8 @@ mod study;
 mod support;
 mod theme;
 mod touch;
+#[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+mod update;
 mod vault;
 mod volume;
 mod volume_engine;
@@ -99,6 +101,11 @@ fn parse_launch(args: impl IntoIterator<Item = OsString>) -> Launch {
 }
 
 fn main() -> eframe::Result {
+    if let Some(arg) = std::env::args_os().nth(1)
+        && let Some(expected) = arg.to_str().and_then(|s| s.strip_prefix("--voxel-check="))
+    {
+        std::process::exit(if expected == i18n::VERSION { 0 } else { 1 });
+    }
     let launch = parse_launch(std::env::args_os().skip(1));
     #[cfg(not(target_os = "android"))]
     if let Launch::Benchmark(args) = launch {
@@ -210,7 +217,7 @@ fn main() -> eframe::Result {
                     }
                     result => {
                         app_log::event("process.stop", format_args!("ok={}", result.is_ok()));
-                        return result;
+                        return finish(result);
                     }
                 }
             }
@@ -229,6 +236,12 @@ fn main() -> eframe::Result {
     );
 
     app_log::event("process.stop", format_args!("ok={}", result.is_ok()));
+    finish(result)
+}
+
+fn finish(result: eframe::Result) -> eframe::Result {
+    #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+    let result = update::finish(result);
     result
 }
 
