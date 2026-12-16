@@ -108,6 +108,8 @@ pub(super) fn show(ui: &mut Ui, viewer: &Viewer) {
             Some(concat!(env!("CARGO_PKG_REPOSITORY"), "/releases")),
         );
     });
+    #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+    crate::update::about(ui);
     ui.add_space(5.);
     if ui
         .button(tr("Копировать информацию о системе", "Copy system info"))

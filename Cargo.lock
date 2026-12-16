@@ -4521,6 +4521,7 @@ dependencies = [
  "rayon",
  "reqwest",
  "ring",
+ "rustix 1.1.6",
  "same-file",
  "semver",
  "serde",

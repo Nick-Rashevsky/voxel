@@ -7972,6 +7972,8 @@ impl eframe::App for Viewer {
 
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.language.activate();
+        #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+        crate::update::frame(ctx);
         if let Some(delay) = self.touch_repaint {
             ctx.request_repaint_after(delay);
         }

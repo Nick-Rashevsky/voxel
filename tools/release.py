@@ -65,7 +65,8 @@ def main():
             package(stage, out)
         records.append(dict(os=system, arch='x86_64', name=filename,
                             size=out.stat().st_size, sha256=digest(out)))
-    manifest = dict(version=VERSION, artifacts=records)
+    changes = Path('CHANGELOG.md').read_text().split('## ' + VERSION + ' ', 1)[1].split('\n## ', 1)[0].strip()
+    manifest = dict(version=VERSION, changes=changes, artifacts=records)
     (DIST / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     (DIST / 'SHA256SUMS.txt').write_text(''.join(f"{r['sha256']}  {r['name']}\n" for r in records))
 
