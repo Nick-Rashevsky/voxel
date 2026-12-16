@@ -8,6 +8,17 @@ fn main() {
     }
 
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR"));
+    let script = out.join("voxel.rc");
+    let version = env!("CARGO_PKG_VERSION");
+    let numbers = version.split(['-', '+']).next().unwrap().replace('.', ",");
+    let template = include_str!("assets/voxel.rc");
+    std::fs::write(
+        &script,
+        template
+            .replace("VOXEL_NUM", &format!("{numbers},0"))
+            .replace("VOXEL_VERSION", &format!("{version:?}")),
+    )
+    .unwrap();
     let mut compiler;
     let resource;
     if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
@@ -17,7 +28,7 @@ fn main() {
         compiler
             .args(["/nologo", "/fo"])
             .arg(&resource)
-            .arg("voxel.rc");
+            .arg(&script);
     } else {
         println!("cargo:rerun-if-env-changed=WINDRES");
         let arch = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
@@ -34,7 +45,9 @@ fn main() {
         resource = out.join("voxel-icon.o");
         compiler = Command::new(env::var_os("WINDRES").unwrap_or(default));
         compiler
-            .args(["-i", "voxel.rc", "-O", "coff", "-o"])
+            .arg("-i")
+            .arg(&script)
+            .args(["-O", "coff", "-o"])
             .arg(&resource);
     }
 
