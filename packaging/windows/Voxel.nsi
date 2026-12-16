@@ -49,8 +49,13 @@ Function .onInit
   ${GetOptions} $0 "/WAITPID=" $1
   IfErrors ready
   StrCpy $UpgradeDir "$INSTDIR"
-  System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i r1) p.r2'
-  StrCmp $2 0 ready
+  System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i r1) p.r2 ?e'
+  Pop $3
+  StrCmp $2 0 0 waitForExit
+  ; ERROR_INVALID_PARAMETER for an already exited PID.
+  StrCmp $3 87 ready
+  Abort
+  waitForExit:
   System::Call 'kernel32::WaitForSingleObject(p r2, i 30000) i.r3'
   System::Call 'kernel32::CloseHandle(p r2)'
   StrCmp $3 0 ready

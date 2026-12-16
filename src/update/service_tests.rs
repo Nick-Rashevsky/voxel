@@ -178,3 +178,33 @@ fn truncated_oversized_cancelled_or_bad_hash() {
         .is_err()
     );
 }
+
+#[cfg(target_os = "linux")]
+pub(in crate::update) fn signed_linux_archive(body: &[u8]) -> Result<std::fs::File> {
+    use std::io::Seek;
+    let (pair, public) = signer();
+    let mut m = manifest();
+    m["artifacts"][0]["size"] = json!(body.len());
+    m["artifacts"][0]["sha256"] = json!(format!("{:x}", Sha256::digest(body)));
+    let bytes = serde_json::to_vec(&m)?;
+    let sig = pair.sign(&bytes);
+    let list = json!([{"tag_name":"v1.0.0-rc.2","draft":false,"prerelease":true}]);
+    let (url, task) = mock(vec![
+        serde_json::to_vec(&list)?,
+        bytes,
+        sig.as_ref().to_vec(),
+        body.to_vec(),
+    ]);
+    let http = Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()?;
+    let offer = discover(&http, &url, &url, &public, &version(RC1))?.unwrap();
+    let mut file = tempfile::tempfile()?;
+    fetch(&http, &url, &offer, &Progress::default(), &file)?;
+    task.join().unwrap();
+    file.rewind()?;
+    transfer(&file, std::io::sink(), &offer.asset, &Progress::default())?;
+    file.rewind()?;
+    Ok(file)
+}

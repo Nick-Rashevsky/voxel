@@ -14,15 +14,20 @@ def verify(folder, version, public_hex):
     public = bytes.fromhex(public_hex)
     if len(public) != 32:
         raise ValueError('Expected 32-byte Ed25519 public key')
-    manifest = folder / 'manifest.json'
+    with (folder / 'manifest.json').open('rb') as stream:
+        raw = stream.read(65537)
+    if len(raw) > 65536:
+        raise ValueError('Manifest too large')
     signature = folder / 'manifest.json.sig'
     with tempfile.TemporaryDirectory() as temp:
+        manifest = Path(temp) / 'manifest.json'
+        manifest.write_bytes(raw)
         key = Path(temp) / 'public.der'
         key.write_bytes(bytes.fromhex('302a300506032b6570032100') + public)
         subprocess.run(['openssl', 'pkeyutl', '-verify', '-pubin', '-keyform', 'DER',
                         '-inkey', key, '-rawin', '-in', manifest, '-sigfile', signature],
                        check=True)
-    data = json.loads(manifest.read_bytes())
+    data = json.loads(raw)
     if data['version'] != version or len(data['artifacts']) != 2:
         raise ValueError('Wrong version or incomplete release')
     for system, suffix in [('linux', 'linux-x64.tar.zst'), ('windows', 'windows-x64-setup.exe')]:
@@ -33,7 +38,7 @@ def verify(folder, version, public_hex):
             raise ValueError(name)
         with path.open('rb') as stream:
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-        if path.stat().st_size != asset['size'] or digest != asset['sha256']:
+        if not 0 < asset['size'] <= 512 * 1024**2 or path.stat().st_size != asset['size'] or digest != asset['sha256']:
             raise ValueError(name)
         print('Verified', name)
 

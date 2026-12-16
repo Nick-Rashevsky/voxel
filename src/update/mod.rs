@@ -19,15 +19,14 @@ use tempfile::TempDir;
 struct Package {
     offer: Offer,
     dir: TempDir,
+    #[cfg(target_os = "linux")]
+    archive: File,
 }
 
 impl Package {
+    #[cfg(windows)]
     fn path(&self) -> PathBuf {
-        self.dir.path().join(if cfg!(windows) {
-            "setup.exe"
-        } else {
-            "archive.tar.zst"
-        })
+        self.dir.path().join("setup.exe")
     }
 
     fn prepare(offer: Offer, progress: &Progress) -> Result<Self> {
@@ -36,40 +35,58 @@ impl Package {
         let dir = tempfile::Builder::new()
             .prefix(".voxel-update-")
             .tempdir_in(parent)?;
-        let pkg = Self { dir, offer };
-        let file = File::create_new(pkg.path())?;
-        service::download(&pkg.offer, progress, &file)?;
-        file.sync_all()?;
-        drop(file);
         #[cfg(target_os = "linux")]
-        linux::extract(
-            File::open(pkg.path())?,
-            &pkg.dir.path().join("Voxel"),
-            &pkg.offer.version.to_string(),
-        )?;
-        Ok(pkg)
+        {
+            // No pathname can be exchanged between verification and extraction.
+            let archive = tempfile::tempfile_in(dir.path())?;
+            service::download(&offer, progress, &archive)?;
+            archive.sync_all()?;
+            Ok(Self {
+                dir,
+                offer,
+                archive,
+            })
+        }
+        #[cfg(windows)]
+        {
+            let pkg = Self { dir, offer };
+            let file = File::create_new(pkg.path())?;
+            service::download(&pkg.offer, progress, &file)?;
+            file.sync_all()?;
+            Ok(pkg)
+        }
     }
 
     fn install(self) -> Result<()> {
-        let path = self.path();
-        ensure!(path.symlink_metadata()?.is_file());
-        service::transfer(
-            File::open(&path)?,
-            std::io::sink(),
-            &self.offer.asset,
-            &Progress::default(),
-        )?;
         #[cfg(target_os = "linux")]
         {
-            // Derive the installed files from the re-authenticated archive.
-            std::fs::remove_dir_all(self.dir.path().join("Voxel"))?;
+            use std::io::Seek;
+            let mut archive = self.archive;
+            archive.rewind()?;
+            service::transfer(
+                &archive,
+                std::io::sink(),
+                &self.offer.asset,
+                &Progress::default(),
+            )?;
+            archive.rewind()?;
             let version = self.offer.version.to_string();
-            linux::extract(File::open(&path)?, &self.dir.path().join("Voxel"), &version)?;
-            std::fs::remove_file(path)?;
+            linux::extract(archive, &self.dir.path().join("Voxel"), &version)?;
             linux::install(self.dir, &version)?;
         }
         #[cfg(windows)]
         {
+            use std::os::windows::fs::OpenOptionsExt;
+            let path = self.path();
+            ensure!(path.symlink_metadata()?.is_file());
+            // FILE_SHARE_READ only, held through CreateProcess.
+            let file = File::options().read(true).share_mode(1).open(&path)?;
+            service::transfer(
+                &file,
+                std::io::sink(),
+                &self.offer.asset,
+                &Progress::default(),
+            )?;
             std::process::Command::new(path)
                 .current_dir(self.dir.path())
                 .arg(format!("/WAITPID={}", std::process::id()))

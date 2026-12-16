@@ -144,7 +144,7 @@ fn client() -> Result<Client> {
             {
                 attempt.follow()
             } else {
-                attempt.stop()
+                attempt.error("untrusted redirect or redirect limit")
             }
         }))
         .build()?)
@@ -250,4 +250,4 @@ pub(super) fn transfer(
 
 #[cfg(test)]
 #[path = "service_tests.rs"]
-mod tests;
+pub(super) mod tests;

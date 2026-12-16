@@ -128,3 +128,83 @@ fn refuses_non_universal_read_only_foreign_or_modified_tree() {
     fs::remove_file(root.join(".universal")).unwrap();
     assert!(!allowed());
 }
+
+#[test]
+fn signed_elf_upgrade_and_failed_launch_restore() -> Result<()> {
+    use crate::update::service;
+    use std::process::Command;
+
+    let home = tempfile::tempdir()?;
+    let root = home.path().join("Voxel");
+    fs::create_dir(&root)?;
+    fs::create_dir(root.join("themes"))?;
+    fs::write(root.join("themes/local.toml"), "synthetic")?;
+    fs::write(home.path().join("vault.vxl"), "vault")?;
+    let source = home.path().join("probe.c");
+    fs::write(
+        &source,
+        r#"
+        #include <string.h>
+        int main(int argc, char **argv) {
+            return argc != 2 || strcmp(argv[1], "--voxel-check=" VERSION);
+        }
+    "#,
+    )?;
+    let build = |path: &Path, version: &str| -> Result<()> {
+        ensure!(
+            Command::new("cc")
+                .arg(&source)
+                .arg(format!("-DVERSION=\"{version}\""))
+                .arg("-o")
+                .arg(path)
+                .status()?
+                .success()
+        );
+        Ok(())
+    };
+    let old = "1.0.0-rc.1";
+    let next = "1.0.0-rc.2";
+    let exe = root.join("voxel");
+    build(&exe, old)?;
+    let original = fs::read(&exe)?;
+    let candidate = home.path().join("new");
+    build(&candidate, next)?;
+    for file in FILES.lines().skip(1) {
+        let path = root.join(file);
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(path, old)?;
+    }
+    let launch = |v: &str| {
+        Command::new(&exe)
+            .arg(format!("--voxel-check={v}"))
+            .status()
+            .unwrap()
+            .success()
+    };
+    for success in [false, true] {
+        eligible(&root, home.path(), old)?;
+        assert!(launch(old));
+        let mut tar = tar::Builder::new(Vec::new());
+        for file in FILES.lines() {
+            let bytes = match file {
+                "voxel" => fs::read(if success { &candidate } else { &exe })?,
+                _ => next.as_bytes().to_vec(),
+            };
+            let mut h = tar::Header::new_ustar();
+            h.set_size(bytes.len() as u64);
+            h.set_mode(0o644);
+            tar.append_data(&mut h, format!("Voxel/{file}"), &bytes[..])?;
+        }
+        let bytes = zstd::encode_all(&tar.into_inner()?[..], 1)?;
+        let stage = tempfile::tempdir_in(home.path())?;
+        let backup = stage.path().join("Voxel/voxel");
+        let archive = service::tests::signed_linux_archive(&bytes)?;
+        extract(archive, &stage.path().join("Voxel"), next)?;
+        assert_eq!(exchange(&root, stage, || launch(next)).is_ok(), success);
+        assert!(launch(if success { next } else { old }));
+        assert_eq!(fs::read(backup)?, original);
+        assert_eq!(fs::read(root.join("themes/local.toml"))?, b"synthetic");
+        assert_eq!(fs::read(home.path().join("vault.vxl"))?, b"vault");
+    }
+    Ok(())
+}
