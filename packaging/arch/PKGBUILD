@@ -1,0 +1,60 @@
+
+pkgname=voxel
+pkgver=1.0.0
+pkgrel=2
+pkgdesc="GPU-accelerated cross-platform DICOM viewer"
+arch=('x86_64')
+url="https://github.com/Nick-Rashevsky/voxel"
+license=('GPL-3.0-only')
+provides=('voxel-dicom')
+conflicts=('voxel-dicom')
+replaces=('voxel-dicom')
+depends=(
+    'glibc'
+    'gcc-libs'
+    'vulkan-icd-loader'
+    'libx11'
+    'libxcb'
+    'libxkbcommon'
+    'wayland'
+    'fontconfig'
+)
+options=('!strip' '!debug')
+source=("Voxel-${pkgver}-linux-x64.tar.zst")
+sha256sums=('b96c57da4abd1a12290d8ddfd585a77aa11df1b9444f71647e42413f78826833')
+
+package() {
+    local root
+    root="$(dirname "$(find "$srcdir" -type f -name voxel -print -quit)")"
+
+    install -Dm755 "$root/voxel" \
+        "$pkgdir/usr/bin/voxel"
+
+    install -Dm644 "$root/org.voxeldicom.Viewer.png" \
+        "$pkgdir/usr/share/icons/hicolor/256x256/apps/org.voxeldicom.Viewer.png"
+
+    install -Dm644 "$root/org.voxeldicom.Viewer.desktop" \
+        "$pkgdir/usr/share/applications/org.voxeldicom.Viewer.desktop"
+
+    sed -i \
+        -e 's|^Exec=.*|Exec=/usr/bin/voxel|' \
+        -e 's|^Icon=.*|Icon=org.voxeldicom.Viewer|' \
+        "$pkgdir/usr/share/applications/org.voxeldicom.Viewer.desktop"
+
+    install -Dm644 "$root/LICENSE" \
+        "$pkgdir/usr/share/licenses/voxel/LICENSE"
+
+    install -Dm644 "$root/THIRD_PARTY_LICENSES" \
+        "$pkgdir/usr/share/licenses/voxel/THIRD_PARTY_LICENSES"
+
+    install -Dm644 "$root/licenses/third-party.zip" \
+        "$pkgdir/usr/share/licenses/voxel/third-party.zip"
+
+    install -d "$pkgdir/usr/share/doc/voxel"
+    cp -r "$root/docs/." "$pkgdir/usr/share/doc/voxel/"
+
+    for file in README.md README_RU.md CHANGELOG.md Voxel.md; do
+        install -m644 "$root/$file" \
+            "$pkgdir/usr/share/doc/voxel/$file"
+    done
+}
