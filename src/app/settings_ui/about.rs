@@ -2,7 +2,8 @@ use super::*;
 
 use crate::i18n::{APP_NAME, VERSION};
 const GITHUB: Option<&str> = Some(env!("CARGO_PKG_REPOSITORY"));
-const SUPPORT: Option<&str> = None;
+const BOOSTY: &str = "https://boosty.to/nick_rashevsky";
+const DONATIONS: &str = "https://www.donationalerts.com/r/nick_rashevsky";
 const GPL: &str = include_str!("../../../LICENSE");
 const NOTICES: &str = include_str!("../../../THIRD_PARTY_LICENSES");
 
@@ -87,7 +88,12 @@ pub(super) fn show(ui: &mut Ui, viewer: &Viewer) {
             tr("Сообщить об ошибке", "Report a bug"),
             issues.as_deref(),
         );
-        link(ui, tr("Поддержать Voxel", "Support Voxel"), SUPPORT);
+        link(
+            ui,
+            tr("Поддержать Voxel · Boosty", "Support Voxel · Boosty"),
+            Some(BOOSTY),
+        );
+        link(ui, "DonationAlerts", Some(DONATIONS));
         link(
             ui,
             tr("Предложить улучшение", "Suggest a feature"),
@@ -161,7 +167,9 @@ mod tests {
             assert!(
                 info.contains("Advanced") && !info.contains("private") && !info.contains(".dcm")
             );
-            assert!(GITHUB.is_some() && SUPPORT.is_none());
+            assert!(
+                GITHUB.is_some() && BOOSTY.starts_with("https:") && DONATIONS.starts_with("https:")
+            );
             assert!(GPL.contains("Version 3, 29 June 2007"));
         }
         old.activate();
