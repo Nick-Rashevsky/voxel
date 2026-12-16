@@ -1,19 +1,34 @@
-# Voxel Desktop 0.9.0-beta.2
+# Voxel
 
-An experimental medical imaging viewer for Windows and Linux. Not intended for independent use as a certified diagnostic device. See Voxel.md, CHANGELOG.md and docs/ANONYMIZATION.md before use.
+English · [Русский](README_RU.md) · [Releases](https://github.com/Nick-Rashevsky/voxel/releases)
 
-## Install on x86-64
+Voxel is a desktop DICOM viewer for local files, ZIP archives and PACS.
+Review linked slices, take measurements, explore multiplanar reconstructions
+and switch between Basic and Advanced volume rendering. Voxel Vault stores
+encrypted studies. Export can remove identifying metadata, but text in pixels
+can still identify a patient. [Review limitations](docs/ANONYMIZATION.md).
 
-* Windows 10/11 — run Voxel-0.9.0-beta.2-windows-x64-setup.exe, or unpack the portable ZIP and run Voxel.exe next to both runtime DLLs.
-* Arch Linux — run `sudo pacman -U ./voxel-dicom-0.9.0beta2-1-x86_64.pkg.tar.zst`.
-* Portable Linux — extract the linux-x64.tar.zst archive and launch ./voxel in its directory. This archive cannot be installed by pacman.
+**Experimental version. Not intended for independent use as a certified diagnostic
+device.** Software stability does not imply medical certification.
 
-Use a separate test profile and a backed-up test Vault. Avoid opening a modified Vault with older versions. Verify SHA-256 before installation. These prerelease builds are unsigned.
+## Installation
 
-## Development
+Target platforms are Windows 10/11 and Linux on x86-64. Use a current graphics
+driver with Vulkan, DirectX 12 (Windows) or OpenGL support. Linux needs a
+graphical session (X11 or Wayland). Memory needs depend on the volume. The
+Ryzen 3 4300U with Vega 5 and 16 GB is a planned reference system, not a
+validated minimum. See the [release report](RELEASE_1.0_REPORT.md) for tested limits.
 
-Use Rust 1.88 or later, CMake, a C/C++ compiler and standard platform development packages. Build with `cargo build --locked --release --features jpeg-ls --bin voxel-dicom`. Run `cargo test --locked --release --features jpeg-ls --bin voxel-dicom`. Set VOXEL_DEVELOPER=1 for manual rendering controls. See packaging/README.md for staging.
+1. Choose a signed release and [verify it](docs/RELEASE.md). Back up your settings
+   and Vault before upgrading. Keep studies outside the application directory.
+2. On Windows run the x64 setup as your normal user. For upgrades use the
+   existing installation directory. Uninstall via Installed apps.
+3. On Linux extract the linux-x64.tar.zst with GNU tar and zstd in a private,
+   empty directory under your home. Run `./Voxel/voxel`. No compiler is needed.
+4. About checks for updates manually. A background check contacts GitHub at
+   startup. Downloads and installation are optional. Offline viewing still works.
 
-## License
+[Build from source](packaging/README.md) · [Changes](CHANGELOG.md) · [Security](SECURITY.md)
 
-Voxel Desktop © 2026 Nick Rashevsky, GPL-3.0-only. See LICENSE and THIRD_PARTY_LICENSES. Third-party notices are in licenses/third-party.zip.
+© 2026 Nick Rashevsky · Voxel Lab · [GPL-3.0-only](LICENSE).
+See [third-party notices](THIRD_PARTY_LICENSES) and licenses/third-party.zip.

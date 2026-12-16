@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>org.voxeldicom.Viewer</id>
   <name>Voxel</name>
-  <name xml:lang="ru">Воксель</name>
+  <name xml:lang="ru">Voxel</name>
   <summary>View DICOM studies and reconstruct volumes</summary>
   <summary xml:lang="ru">Просмотр исследований DICOM и объёмных реконструкций</summary>
   <project_license>GPL-3.0-only</project_license>
@@ -16,5 +16,4 @@
   </description>
   <categories><category>Graphics</category><category>Viewer</category><category>MedicalSoftware</category></categories>
   <provides><mediatype>application/dicom</mediatype></provides>
-  <releases><release version="0.9.0-beta.2" date="2026-11-23"/></releases>
 </component>

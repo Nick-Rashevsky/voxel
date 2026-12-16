@@ -1,11 +1,10 @@
 use super::*;
 
-// Release configuration. Keep unset until the project owner confirms the URLs.
-const GITHUB: Option<&str> = None;
+use crate::i18n::{APP_NAME, VERSION};
+const GITHUB: Option<&str> = Some(env!("CARGO_PKG_REPOSITORY"));
 const SUPPORT: Option<&str> = None;
-const VERSION: &str = env!("CARGO_PKG_VERSION");
 const GPL: &str = include_str!("../../../LICENSE");
-const CHANGES: &str = include_str!("../../../CHANGELOG.md");
+const NOTICES: &str = include_str!("../../../THIRD_PARTY_LICENSES");
 
 fn headline() -> &'static str {
     tr(
@@ -27,7 +26,7 @@ fn system_info(engine: EngineVersion, backend: &str) -> String {
         _ => "wgpu",
     };
     format!(
-        "Voxel {VERSION}\nOS {} / {}\nGraphics {api}\nEngine preference {}",
+        "{APP_NAME} {VERSION}\nOS {} / {}\nGraphics {api}\nEngine preference {}",
         std::env::consts::OS,
         std::env::consts::ARCH,
         engine.label()
@@ -70,8 +69,8 @@ pub(super) fn show(ui: &mut Ui, viewer: &Viewer) {
             ui.image((tex.id(), vec2(56., 56.)));
         }
         ui.vertical(|ui| {
-            ui.heading("Voxel — Medical Imaging Viewer");
-            ui.colored_label(palette.accent, format!("{VERSION}  ·  Beta"));
+            ui.heading(window_title());
+            ui.colored_label(palette.accent, "Voxel Lab");
         });
     });
     ui.add_space(8.);
@@ -81,41 +80,36 @@ pub(super) fn show(ui: &mut Ui, viewer: &Viewer) {
     ui.add_space(8.);
     ui.horizontal_wrapped(|ui| {
         link(ui, "GitHub", GITHUB);
+        link(ui, tr("Поставить звезду Voxel", "Star Voxel"), GITHUB);
+        let issues = GITHUB.map(|s| format!("{s}/issues/new/choose"));
         link(
             ui,
-            tr("Поставить звезду на GitHub", "Star on GitHub"),
-            GITHUB,
-        );
-        let issues = GITHUB.map(|s| format!("{s}/issues/new"));
-        link(
-            ui,
-            tr("Сообщить об ошибке", "Report an issue"),
+            tr("Сообщить об ошибке", "Report a bug"),
             issues.as_deref(),
         );
         link(ui, tr("Поддержать Voxel", "Support Voxel"), SUPPORT);
-        ui.add_enabled(
-            false,
-            Button::new(tr("Проверить обновления", "Check for updates")),
-        )
-        .on_disabled_hover_text(tr(
-            "Недоступно в этой версии",
-            "Unavailable in this version",
-        ));
+        link(
+            ui,
+            tr("Предложить улучшение", "Suggest a feature"),
+            Some(concat!(
+                env!("CARGO_PKG_REPOSITORY"),
+                "/issues/new?template=feature.md"
+            )),
+        );
+        link(
+            ui,
+            tr("История изменений", "Changelog"),
+            Some(concat!(env!("CARGO_PKG_REPOSITORY"), "/releases")),
+        );
     });
     ui.add_space(5.);
     if ui
-        .button(tr(
-            "Копировать информацию о системе",
-            "Copy system information",
-        ))
+        .button(tr("Копировать информацию о системе", "Copy system info"))
         .clicked()
     {
         ui.ctx()
             .copy_text(system_info(viewer.engine_version, viewer.graphics_active));
     }
-    ui.collapsing(tr("История изменений", "Changelog"), |ui| {
-        ui.label(CHANGES);
-    });
     ui.collapsing(tr("Лицензии", "Licenses"), |ui| {
         ui.strong("GPL-3.0-only");
         ui.label(tr(
@@ -127,6 +121,7 @@ pub(super) fn show(ui: &mut Ui, viewer: &Viewer) {
             .max_height(240.)
             .show(ui, |ui| {
                 ui.monospace(GPL);
+                ui.monospace(NOTICES);
             });
     });
     ui.separator();
@@ -134,9 +129,8 @@ pub(super) fn show(ui: &mut Ui, viewer: &Viewer) {
         palette.text_secondary,
         "Powered by Rust · wgpu · egui · WGSL",
     );
-    ui.label("Developed by Voxel Lab");
-    ui.label("GNU General Public License v3.0");
-    ui.label(tr("© 2026 Никита Рашевский", "© 2026 Nick Rashevsky"));
+    ui.label("GPL-3.0-only");
+    ui.label("© 2026 Nick Rashevsky");
     ui.add_space(4.);
     ui.colored_label(palette.warning, warning());
 }
@@ -160,13 +154,14 @@ mod tests {
             ),
         ] {
             lang.activate();
+            assert_eq!(window_title(), format!("Voxel {VERSION}"));
             assert_eq!(headline(), phrase);
             assert!(warning().contains(word));
             let info = system_info(EngineVersion::Re2, "private-host /tmp/record.dcm");
             assert!(
                 info.contains("Advanced") && !info.contains("private") && !info.contains(".dcm")
             );
-            assert!(GITHUB.is_none() && SUPPORT.is_none());
+            assert!(GITHUB.is_some() && SUPPORT.is_none());
             assert!(GPL.contains("Version 3, 29 June 2007"));
         }
         old.activate();

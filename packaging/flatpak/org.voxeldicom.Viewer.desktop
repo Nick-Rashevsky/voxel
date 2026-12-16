@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Voxel
-Name[ru]=Воксель
+Name[ru]=Voxel
 GenericName=DICOM Viewer
 GenericName[ru]=Просмотрщик DICOM
 Comment=View DICOM studies and 3D reconstructions

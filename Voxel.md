@@ -1,4 +1,4 @@
-# Воксель / Voxel 0.9 Public Beta 2
+# Voxel
 
 
 ## Измерения
