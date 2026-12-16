@@ -41,7 +41,7 @@ def linux(stage, out):
 def windows(stage, out):
     shutil.copyfile('target/x86_64-pc-windows-gnullvm/release/voxel-dicom.exe', stage / 'Voxel.exe')
     runtime = Path(os.environ['LLVM_MINGW']) / 'x86_64-w64-mingw32/bin'
-    for name in ['libc++.dll', 'libunwind.dll', 'libwinpthread-1.dll']:
+    for name in ['libc++.dll', 'libunwind.dll']:
         shutil.copyfile(runtime / name, stage / name)
     subprocess.run(['makensis', '-V3', f'-DVERSION={VERSION}',
                     '-DNUMERIC=' + VERSION.split('-')[0].split('+')[0],
@@ -62,6 +62,11 @@ def main():
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 src = 'docs/licenses/FidelityFX-FSR-MIT.txt' if name.endswith('MIT.txt') else name
                 shutil.copyfile(src, dest)
+            for name in ['README.md', 'README_RU.md']:
+                text = (stage / name).read_text()
+                for link in ['packaging/README.md', 'RELEASE_1.0_REPORT.md', 'docs/RELEASE.md', 'SECURITY.md']:
+                    text = text.replace(f'({link})', f'(https://github.com/Nick-Rashevsky/voxel/blob/v{VERSION}/{link})')
+                (stage / name).write_text(text)
             package(stage, out)
         records.append(dict(os=system, arch='x86_64', name=filename,
                             size=out.stat().st_size, sha256=digest(out)))

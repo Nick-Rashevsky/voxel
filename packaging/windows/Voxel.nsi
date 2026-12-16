@@ -5,6 +5,7 @@ Unicode true
 !define NAME "Voxel"
 !include "FileFunc.nsh"
 Var Backup
+Var UpgradeDir
 !define PRODUCT_KEY "Software\Voxel"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Voxel"
 
@@ -47,6 +48,7 @@ Function .onInit
   ClearErrors
   ${GetOptions} $0 "/WAITPID=" $1
   IfErrors ready
+  StrCpy $UpgradeDir "$INSTDIR"
   System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i r1) p.r2'
   StrCmp $2 0 ready
   System::Call 'kernel32::WaitForSingleObject(p r2, i 30000) i.r3'
@@ -69,6 +71,28 @@ FunctionEnd
 !macroend
 
 Section "Voxel"
+  StrCmp $UpgradeDir "" checkDir
+  StrCmp $UpgradeDir "$INSTDIR" checkDir
+    MessageBox MB_ICONSTOP "Use the existing installation directory for updates."
+    Abort
+  checkDir:
+  IfFileExists "$INSTDIR\Uninstall.exe" 0 inspect
+  IfFileExists "$INSTDIR\Voxel.exe" install
+  inspect:
+  FindFirst $0 $1 "$INSTDIR\*.*"
+  checkEntry:
+  StrCmp $1 "" empty
+  StrCmp $1 "." next
+  StrCmp $1 ".." next
+  FindClose $0
+  MessageBox MB_ICONSTOP "Choose an empty directory or an existing Voxel installation."
+  Abort
+  next:
+  FindNext $0 $1
+  Goto checkEntry
+  empty:
+  FindClose $0
+  install:
   SetOutPath "$INSTDIR"
   ClearErrors
   GetTempFileName $Backup "$INSTDIR"
@@ -111,6 +135,7 @@ Section "Voxel"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+  IfErrors restore
   RMDir "$Backup"
   Goto done
   restore:
