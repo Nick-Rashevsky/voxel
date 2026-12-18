@@ -104,7 +104,7 @@ fn linked_scroll_benchmark() {
                         events
                     };
                     let start = Instant::now();
-                    let out = draw(&mut viewer, seconds, events);
+                    let out = draw(&mut viewer, now.elapsed().as_secs_f64(), events);
                     ui_ms.push(start.elapsed().as_secs_f64()*1000.);
                     upload_deltas += out.textures_delta.set.len();
                     for slot in 0..count {
@@ -131,10 +131,8 @@ fn linked_scroll_benchmark() {
                     }
                 }
                 let stopped = Instant::now();
-                let mut attempts=0;
                 while (0..count).any(|s| shown(&viewer,s)!=Some(viewer.slot_view(s).unwrap().frame)) {
-                    attempts+=1;
-                    draw(&mut viewer, 24.0/speed as f64+attempts as f64*0.016, vec![]);
+                    draw(&mut viewer, now.elapsed().as_secs_f64(), vec![]);
                     assert!(stopped.elapsed() < Duration::from_secs(3), "{case} {} {speed}",grid.label());
                     std::thread::sleep(Duration::from_millis(2));
                 }
