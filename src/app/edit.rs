@@ -4,9 +4,10 @@ use super::*;
 // and Image::hu are the same calibration paths as for a new annotation.
 #[derive(Default)]
 pub(super) struct Editor {
+    pub(super) sources: BTreeMap<SeriesKey, std::sync::Weak<Series>>,
     selected: Option<(SeriesKey, Slice, usize)>,
     drag: Option<Edit>,
-    history: Vec<(SeriesKey, Slice, Vec<Annotation>)>,
+    history: Vec<(SeriesKey, Slice, Slice, Vec<Annotation>)>,
     views: Vec<(Id, SeriesKey, Slice, ImageView)>,
     pub(super) dirty: BTreeSet<SeriesKey>,
     pub(super) bindings: BTreeMap<SeriesKey, [u8; 32]>,
@@ -15,6 +16,7 @@ struct Edit {
     pane: Id,
     series: SeriesKey,
     index: usize,
+    target: Slice,
     before: Annotation,
     start: Pos2,
     handle: Option<usize>,
@@ -40,10 +42,46 @@ fn moved(mark: &Mark, handle: Option<usize>, delta: Vec2) -> Option<Mark> {
     }
 }
 
+impl Editor {
+    pub(super) fn visible(&self, key: &SeriesKey, n: &Annotation, slice: Slice) -> bool {
+        if n.slice == slice {
+            return true;
+        }
+        if !n.caliper || !matches!(n.mark, Mark::Length(..) | Mark::Angle(..) | Mark::Cobb(..)) {
+            return false;
+        }
+        match (n.slice, slice) {
+            (Slice::Mpr(a, _), Slice::Mpr(b, _)) => a == b,
+            (Slice::Oblique(a, r, _), Slice::Oblique(b, s, _)) => a == b && r == s,
+            (Slice::Source(i), Slice::Source(j)) => {
+                let Some(series) = self.sources.get(key).and_then(|s| s.upgrade()) else {
+                    return false;
+                };
+                let (Some(a), Some(b)) = (series.frames.get(i), series.frames.get(j)) else {
+                    return false;
+                };
+                let (Some(g), Some(h)) = (a.geometry, b.geometry) else {
+                    return false;
+                };
+                let shift = h.origin - g.origin;
+                a.dimensions == b.dimensions
+                    && a.spacing == b.spacing
+                    && g.spacing == h.spacing
+                    && g.column.distance(h.column) < 1e-5
+                    && g.row.distance(h.row) < 1e-5
+                    && shift.dot(g.column).abs() < 0.001
+                    && shift.dot(g.row).abs() < 0.001
+            }
+            _ => false,
+        }
+    }
+}
+
 impl Measurements {
     pub(super) fn forget_edits(&mut self, key: &SeriesKey) {
-        self.editor.history.retain(|(k, _, _)| k != key);
+        self.editor.history.retain(|(k, _, _, _)| k != key);
         self.editor.views.retain(|(_, k, _, _)| k != key);
+        self.editor.sources.remove(key);
         self.editor.bindings.remove(key);
         self.editor.dirty.remove(key);
         if self.editor.selected.as_ref().is_some_and(|s| &s.0 == key) {
@@ -53,6 +91,10 @@ impl Measurements {
     }
 
     pub(super) fn checkpoint(&mut self, key: &SeriesKey, slice: Slice) {
+        self.checkpoint_from(key, slice, slice);
+    }
+
+    pub(super) fn checkpoint_from(&mut self, key: &SeriesKey, slice: Slice, displayed: Slice) {
         let old = self
             .annotations
             .get(key)
@@ -64,7 +106,9 @@ impl Measurements {
         if self.editor.history.len() >= 32 {
             self.editor.history.remove(0);
         }
-        self.editor.history.push((key.clone(), slice, old));
+        self.editor
+            .history
+            .push((key.clone(), slice, displayed, old));
         self.editor.dirty.insert(key.clone());
     }
 
@@ -77,11 +121,21 @@ impl Measurements {
             .editor
             .history
             .iter()
-            .rposition(|(k, s, _)| k == key && *s == slice)
+            .rposition(|(k, anchor, displayed, _)| {
+                k == key && (*anchor == slice || *displayed == slice)
+            })
         else {
             return;
         };
-        let (_, _, previous) = self.editor.history.remove(i);
+        // Never replay an older snapshot over a newer edit on the same anchor.
+        let anchor = self.editor.history[i].1;
+        let i = self
+            .editor
+            .history
+            .iter()
+            .rposition(|(k, s, _, _)| k == key && *s == anchor)
+            .unwrap();
+        let (_, slice, _, previous) = self.editor.history.remove(i);
         let notes = self.annotations.entry(key.clone()).or_default();
         notes.retain(|n| n.slice != slice);
         notes.extend(previous);
@@ -95,9 +149,9 @@ impl Measurements {
             .annotations
             .get(key)
             .and_then(|v| v.get(index))
-            .is_some_and(|n| n.slice == slice)
+            .is_some_and(|n| self.editor.visible(key, n, slice))
         {
-            self.checkpoint(key, slice);
+            self.checkpoint_from(key, self.annotations[key][index].slice, slice);
             self.annotations.get_mut(key).unwrap().remove(index);
         }
     }
@@ -127,7 +181,7 @@ impl Measurements {
             if d.pane != r.id {
                 return false;
             }
-            if d.series == *key && d.before.slice == slice {
+            if d.series == *key && d.target == slice {
                 return true;
             }
             self.abort_edit();
@@ -174,7 +228,7 @@ impl Measurements {
             .iter()
             .enumerate()
             .rev()
-            .filter(|(_, n)| n.slice == slice)
+            .filter(|(_, n)| self.editor.visible(key, n, slice))
             .filter_map(|(i, n)| {
                 let nearest = n
                     .mark
@@ -201,6 +255,7 @@ impl Measurements {
             pane: r.id,
             series: key.clone(),
             index,
+            target: slice,
             before: before.clone(),
             start: view.uv(at),
             handle,
@@ -228,7 +283,7 @@ impl Measurements {
             return false;
         }
         if e.series != *key
-            || e.before.slice != slice
+            || e.target != slice
             || r.ctx.input(|i| i.key_pressed(Key::Escape) || !i.focused)
         {
             self.abort_edit();
@@ -243,6 +298,8 @@ impl Measurements {
             && let Some(mark) = moved(&e.before.mark, e.handle, view.uv(pos) - e.start)
             && let Some(mut updated) = Annotation::new(slice, mark, image)
         {
+            updated.slice = e.before.slice;
+            updated.caliper = e.before.caliper;
             updated.label_offset = e.before.label_offset;
             *n = updated;
         }
@@ -250,7 +307,7 @@ impl Measurements {
             let e = self.editor.drag.take().unwrap();
             if e.before.mark != n.mark {
                 let updated = std::mem::replace(n, e.before);
-                self.checkpoint(key, slice);
+                self.checkpoint_from(key, updated.slice, slice);
                 self.annotations.get_mut(key).unwrap()[e.index] = updated;
             }
         }
@@ -262,6 +319,8 @@ impl Measurements {
 // camera basis and are deliberately never reused after reopening a session.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Stored {
+    #[serde(default)]
+    caliper: bool,
     slice: Slice,
     kind: String,
     points: Vec<[f32; 2]>,
@@ -282,6 +341,7 @@ impl Stored {
             Mark::Text(..) => "text",
         };
         Self {
+            caliper: n.caliper,
             slice: n.slice,
             kind: kind.into(),
             points: n.mark.points().into_iter().map(|p| [p.x, p.y]).collect(),
@@ -315,6 +375,7 @@ impl Stored {
         }
         let p: Vec<_> = self.points.into_iter().map(|[x, y]| pos2(x, y)).collect();
         Some(Annotation {
+            caliper: self.caliper,
             slice: self.slice,
             mark: prototype.with_points(&p)?,
             label_offset: vec2(self.offset[0], self.offset[1]),
@@ -415,6 +476,7 @@ mod tests {
                 assert!((*p + delta).distance(q) < 0.00001)
             }
             let note = Annotation {
+                caliper: matches!(mark, Mark::Length(..) | Mark::Angle(..)),
                 mark: all,
                 slice: Slice::Mpr(Plane::Axial, 2),
                 label: "note".into(),
@@ -426,6 +488,16 @@ mod tests {
                 .unwrap()
                 .decode()
                 .unwrap();
+            assert_eq!(loaded.caliper, note.caliper);
+            let mut legacy = serde_json::to_value(Stored::encode(&note)).unwrap();
+            legacy.as_object_mut().unwrap().remove("caliper");
+            assert!(
+                !serde_json::from_value::<Stored>(legacy)
+                    .unwrap()
+                    .decode()
+                    .unwrap()
+                    .caliper
+            );
             assert_eq!(loaded.mark, note.mark);
             assert_eq!(loaded.slice, note.slice);
         }

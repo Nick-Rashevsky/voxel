@@ -466,6 +466,13 @@ pub(crate) enum StudyAction {
 }
 
 impl Catalog {
+    pub fn forget_cached(&mut self, uid: &str) {
+        self.entries.remove(uid);
+        if self.selected.as_deref() == Some(uid) {
+            self.selected = None;
+        }
+    }
+
     pub fn from_folder(index: Vec<IndexedSeries<ObjectLocation>>) -> Self {
         let mut catalog = Self::default();
         let mut studies = BTreeMap::<_, Vec<_>>::new();
@@ -1030,6 +1037,7 @@ mod tests {
     fn groups_imports_by_study_uid_and_keeps_each_series_source() {
         let make_series = |study: &str, uid: &str, title: &str, modality: &str, number| {
             Arc::new(Series {
+                incomplete: false,
                 title: title.into(),
                 study: "Study description".into(),
                 study_id: Some("LOC-42".into()),

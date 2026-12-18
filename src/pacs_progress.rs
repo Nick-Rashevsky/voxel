@@ -5,6 +5,10 @@ use std::{
 
 #[derive(Default)]
 pub struct DownloadProgress {
+    series_index: AtomicUsize,
+    series_total: AtomicUsize,
+    cancelled: AtomicBool,
+    pub retry: AtomicUsize,
     bytes: AtomicU64,
     received: AtomicUsize,
     expected: AtomicUsize,
@@ -19,6 +23,27 @@ impl DownloadProgress {
         }
     }
 
+    pub fn select_series(&self, index: usize, total: usize) {
+        self.series_index.store(index, Relaxed);
+        self.series_total.store(total, Relaxed);
+    }
+
+    pub fn series(&self) -> (usize, usize) {
+        (
+            self.series_index.load(Relaxed),
+            self.series_total.load(Relaxed),
+        )
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Relaxed);
+    }
+    pub fn cancelled(&self) -> bool {
+        self.cancelled.load(Relaxed)
+    }
+    pub fn set_received(&self, n: usize) {
+        self.received.store(n, Relaxed);
+    }
     pub fn set_total(&self, expected: usize) {
         if expected > 0 {
             self.expected.store(expected, Relaxed);
@@ -93,6 +118,9 @@ impl<'a, W> TransferWriter<'a, W> {
 
 impl<W: Write> Write for TransferWriter<'_, W> {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if self.progress.cancelled() {
+            return Err(io::ErrorKind::ConnectionAborted.into());
+        }
         let count = self.writer.write(data)?;
         self.bytes = self.bytes.saturating_add(count);
         self.progress.bytes.fetch_add(count as u64, Relaxed);

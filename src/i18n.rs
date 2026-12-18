@@ -66,7 +66,7 @@ pub fn config_directory() -> Option<PathBuf> {
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")));
-    Some(directory?.join("voxel-dicom"))
+    Some(directory?.join("voxel-dicom-beta-1.1"))
 }
 
 pub fn tr<'a>(ru: &'a str, en: &'a str) -> &'a str {

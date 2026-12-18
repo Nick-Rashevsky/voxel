@@ -232,6 +232,30 @@ impl Residency {
         }
     }
 
+    pub(super) fn forget_study(&mut self, uid: &str) {
+        let discard = |weak: &WeakSeries| weak.upgrade().is_none_or(|s| s.key.study == uid);
+        if self.pending.as_ref().is_some_and(|p| discard(&p.series)) {
+            if let Some(pending) = self.pending.take() {
+                pending.cancel.store(true, Ordering::Release);
+            }
+            self.governor.activity.pending = 0;
+        }
+        self.entries.retain(|id, item| {
+            if !discard(&item.series) {
+                return true;
+            }
+            self.governor.forget(*id);
+            false
+        });
+        self.disk.retain(|id, (series, _)| {
+            if !discard(series) {
+                return true;
+            }
+            self.governor.forget(*id);
+            false
+        });
+    }
+
     pub(super) fn clear(&mut self) {
         self.clear_disk();
         for &key in self.entries.keys() {

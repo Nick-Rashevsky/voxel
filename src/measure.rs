@@ -242,6 +242,7 @@ impl Drawing {
 
 #[derive(Clone)]
 pub struct Annotation {
+    pub caliper: bool,
     pub slice: Slice,
     pub mark: Mark,
     pub label: String,
@@ -357,6 +358,7 @@ impl Annotation {
             mark,
             label,
             detail,
+            caliper: false,
             label_offset: LABEL_OFFSET,
         })
     }

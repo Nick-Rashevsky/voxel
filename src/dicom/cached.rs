@@ -21,7 +21,17 @@ use std::{
 };
 
 pub fn import_cached(entry: &IndexedSeries, directory: &Arc<tempfile::TempDir>) -> Result<Library> {
-    load_cached(entry, directory, cached_eager_target())
+    let library = load_cached(entry, directory, cached_eager_target())?;
+    ensure!(
+        library.skipped == 0
+            && library.series.len() == 1
+            && library.series[0].frames.len() == entry.frames,
+        LocalizedError(
+            "Не все кадры PACS прочитаны",
+            "Some PACS frames could not be decoded"
+        )
+    );
+    Ok(library)
 }
 
 fn load_cached(

@@ -166,7 +166,7 @@ fn main() -> eframe::Result {
             .with_min_inner_size([850.0, 540.0]);
         #[cfg(target_os = "linux")]
         let viewport = {
-            let viewport = viewport.with_app_id("org.voxeldicom.Viewer");
+            let viewport = viewport.with_app_id("org.voxeldicom.Viewer.Beta");
             let icon = include_bytes!("../platform/android/res/drawable-nodpi/voxel.png");
             match eframe::icon_data::from_png_bytes(icon) {
                 Ok(icon) => viewport.with_icon(icon),
