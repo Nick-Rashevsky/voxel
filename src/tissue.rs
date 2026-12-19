@@ -239,3 +239,18 @@ fn natural_bone_preserves_every_extinction_sample() {
         assert_eq!(rgba[3], u * u * (3.0 - 2.0 * u));
     }
 }
+
+#[test]
+fn rc_reference_boundaries() {
+    for (t, low, high) in [(Tissue::BonesSkin, 0.044, 0.623), (Tissue::General, 0., 0.)] {
+        let lut = Lookup::new(Transfer {
+            window: Window::linear(40., 400.), preset: Preset::Experimental(t),
+            opacity: 1., shift: 0., curve: Curve::default(),
+        });
+        assert_eq!(lut.sample(-1024.)[3], low);
+        assert_eq!(lut.sample(3000.)[3], high);
+        if t == Tissue::General {
+            assert_eq!(lut.sample(1700.), [0., 0., 1., 1.]);
+        }
+    }
+}

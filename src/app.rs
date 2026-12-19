@@ -4470,7 +4470,7 @@ impl Viewer {
             ui.horizontal_wrapped(|ui| {
                 if self.style == RenderStyle::Vr {
                     ui.label(tr("Пресет 3D", "3D preset"));
-                    self.lut_selector(ui, "toolbar-volume-lut", 164.0);
+                    self.lut_selector(ui);
                     if self.lut_preset.windowed().is_some()
                         && std::env::var("VOXEL_DEVELOPER").as_deref() == Ok("1")
                     {
@@ -4507,43 +4507,45 @@ impl Viewer {
         )
     }
 
-    fn lut_selector(&mut self, ui: &mut Ui, id: &'static str, width: f32) {
-        ComboBox::from_id_salt(id)
-            .width(width.max(90.0))
-            .truncate()
-            .selected_text(self.lut_preset.label())
-            .show_ui(ui, |ui| self.lut_menu_items(ui));
+    fn lut_selector(&mut self, ui: &mut Ui) {
+        ui.menu_button(format!("{} ▾", self.lut_preset.label()), |ui| self.lut_menu_items(ui));
     }
 
     fn lut_menu_items(&mut self, ui: &mut Ui) {
-        let bone = [(Some(PRESET_KEYS[0]), clinical_preset(Preset::Bone))];
-        let control = cfg!(not(target_os = "android")).then_some((None, Preset::HighestDensity));
-        let other = PRESET_KEYS.into_iter().zip(Preset::ALL).skip(1)
-            .map(|(key, preset)| (Some(key), preset));
-        let experimental = crate::lut::Tissue::ALL.into_iter().map(|t| (None, Preset::Experimental(t)));
-        for (key, preset) in bone.into_iter().chain(control).chain(other).chain(experimental) {
-            if preset == Preset::Experimental(crate::lut::Tissue::GreyLevel) {
-                ui.separator();
-                ui.strong(tr("Экспериментальные", "Experimental"));
+        ui.menu_button(tr("Универсальные LUT", "Universal LUTs"), |ui| {
+            for preset in Preset::ALL {
+                self.preset_entry(ui, preset);
             }
-            let label = key.map_or_else(
-                || preset.label().to_owned(),
-                |key| format!("{} · {}", key.name(), preset.label()),
-            );
-            if ui
-                .add_enabled(
-                    self.calibrated_volume || preset == Preset::Gray,
-                    Button::new(label).selected(self.lut_preset == preset),
-                )
-                .on_disabled_hover_text(tr(
-                    "Нужна серия КТ с калибровкой HU",
-                    "Requires a CT series calibrated in HU",
-                ))
-                .clicked()
-            {
-                self.select_preset(preset);
-                ui.close();
+            #[cfg(not(target_os = "android"))]
+            self.preset_entry(ui, Preset::HighestDensity);
+        });
+        ui.menu_button(tr("Тканевые пресеты КТ", "CT Tissue Presets"), |ui| {
+            #[cfg(not(target_os = "android"))]
+            self.preset_entry(ui, Preset::CtBone);
+            for tissue in crate::lut::Tissue::ALL {
+                self.preset_entry(ui, Preset::Experimental(tissue));
             }
+        });
+    }
+
+    fn preset_entry(&mut self, ui: &mut Ui, preset: Preset) {
+        let mut label = preset.label().to_owned();
+        if let Preset::Experimental(t) = preset && t != crate::lut::Tissue::Heart {
+            label.push_str(tr(" (эксп.)", " (experimental)"));
+        }
+        if self.lut_preset == preset {
+            label.insert_str(0, "✔ ");
+        }
+        let mut button = Button::new(label).selected(self.lut_preset == preset);
+        if let Some(i) = Preset::ALL.into_iter().position(|p| clinical_preset(p) == preset) {
+            button = button.shortcut_text(PRESET_KEYS[i].name());
+        }
+        if ui.add_enabled(self.calibrated_volume || preset == Preset::Gray, button)
+            .on_disabled_hover_text(tr("Нужна серия КТ с калибровкой HU", "Requires a CT series calibrated in HU"))
+            .clicked()
+        {
+            self.select_preset(preset);
+            ui.close_kind(egui::UiKind::Menu);
         }
     }
 
@@ -4567,8 +4569,8 @@ impl Viewer {
 
     fn lut_controls(&mut self, ui: &mut Ui) {
         ui.separator();
-        ui.small(tr("Пресет 3D", "3D preset"));
-        self.lut_selector(ui, "volume_lut", ui.available_width() - 12.0);
+        #[cfg(target_os = "android")]
+        self.lut_selector(ui);
         let table = self.projection().transfer.table();
         let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), Sense::hover());
         let step = strip.width() / 56.0;
@@ -11311,7 +11313,7 @@ mod tests {
         viewer.pacs.busy = false;
         viewer.forget_recent("1.2.3.4.5");
         assert!(!copy.exists() && original.exists());
-        viewer.forget_recent("Spatial phantom");
+        viewer.clear_recent();
         assert!(viewer.primary.is_some() && viewer.recent.studies.is_empty());
     }
 
@@ -11333,6 +11335,32 @@ mod tests {
             });
         }
         series
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn rc_materials_are_independent_of_quality_and_engine() {
+        use crate::volume_engine::quality::Preset as Q;
+        let ctx = Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()), Vec::new(),
+        );
+        viewer.calibrated_volume = true;
+        for preset in Preset::ALL.into_iter()
+            .chain([Preset::HighestDensity, Preset::CtBone])
+            .chain(crate::lut::Tissue::ALL.map(Preset::Experimental))
+        {
+            viewer.select_preset(preset);
+            let expected = viewer.projection().transfer;
+            assert_eq!(expected.preset, preset);
+            for engine in [EngineVersion::Re1, EngineVersion::Re2] {
+                viewer.set_engine_version(engine, |_| Ok(()));
+                for q in [Q::Auto, Q::Fast, Q::Balanced, Q::High, Q::Ultra, Q::Custom] {
+                    viewer.render_quality.select_preset(q);
+                    assert!(viewer.projection().transfer == expected);
+                }
+            }
+        }
     }
 
     #[cfg(not(target_os = "android"))]

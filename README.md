@@ -11,6 +11,10 @@ can still identify a patient. [Review limitations](docs/ANONYMIZATION.md).
 **Experimental version. Not intended for independent use as a certified diagnostic
 device.** Software stability does not imply medical certification.
 
+## 1.1.0 • Clinical Workflow Update
+
+[Release notes and upgrade guide](RELEASE_NOTES_EN.md) cover progressive PACS retrieval, recent study cleanup, planar Caliper, series drag and drop, keyboard help, Natural Bone and windowed CT tissue presets. The hardware targets remain unchanged. Back up the 1.0.0 profile and Vault. Beta settings stay separate. Use the system package manager for native Linux packages.
+
 ## Installation
 
 Target platforms are Windows 10/11 and Linux on x86-64. Use a current graphics

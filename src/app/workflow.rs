@@ -79,6 +79,12 @@ impl Viewer {
         }
     }
 
+    pub(super) fn clear_recent(&mut self) {
+        let ids: BTreeSet<_> = self.recent.studies.iter().map(|s| s.series.study.clone())
+            .chain(self.pacs.cache.keys().map(|(_,uid,_)|uid.clone())).collect();
+        for uid in ids { self.forget_recent(&uid); }
+    }
+
     pub(super) fn workflow_windows(&mut self, ctx: &Context) {
         if self.confirm_clear {
             let dialog = Modal::new(Id::new("clear_recent")).show(ctx,|ui|{
@@ -87,9 +93,7 @@ impl Viewer {
                     if ui.button(tr("Отмена","Cancel")).clicked() { self.confirm_clear=false; }
                     if ui.button(tr("Очистить","Clear")).clicked() {
                         self.confirm_clear=false;
-                        let ids: BTreeSet<_> = self.recent.studies.iter().map(|s| s.series.study.clone())
-                            .chain(self.pacs.cache.keys().map(|(_,uid,_)|uid.clone())).collect();
-                        for uid in ids { self.forget_recent(&uid); }
+                        self.clear_recent();
                     }
                 });
             });

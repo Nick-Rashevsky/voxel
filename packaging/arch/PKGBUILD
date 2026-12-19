@@ -1,7 +1,7 @@
 
 pkgname=voxel
-pkgver=1.0.0
-pkgrel=2
+pkgver=1.1.0
+pkgrel=1
 pkgdesc="GPU-accelerated cross-platform DICOM viewer"
 arch=('x86_64')
 url="https://github.com/Nick-Rashevsky/voxel"
@@ -21,7 +21,8 @@ depends=(
 )
 options=('!strip' '!debug')
 source=("Voxel-${pkgver}-linux-x64.tar.zst")
-sha256sums=('b96c57da4abd1a12290d8ddfd585a77aa11df1b9444f71647e42413f78826833')
+# Replace with the verified Universal hash after freeze.
+sha256sums=("${VOXEL_UNIVERSAL_SHA256:?Set verified Universal SHA-256}")
 
 package() {
     local root
