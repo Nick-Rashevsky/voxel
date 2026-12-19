@@ -4508,7 +4508,21 @@ impl Viewer {
     }
 
     fn lut_selector(&mut self, ui: &mut Ui) {
-        ui.menu_button(format!("{} ▾", self.lut_preset.label()), |ui| self.lut_menu_items(ui));
+        // Match the old indicator's 13.4 pt advance without drawing a font glyph.
+        const SLOT: f32 = 13.4;
+        let spacer = egui::Atom {
+            size: Some(vec2((SLOT - ui.spacing().icon_spacing).max(0.0), 0.0)),
+            ..Default::default()
+        };
+        let label = format!("{} ", self.lut_preset.label());
+        let response = ui.menu_button((label, spacer), |ui| self.lut_menu_items(ui)).response;
+        let center = response.rect.right_center()
+            - vec2(ui.spacing().button_padding.x + SLOT * 0.5, 0.0);
+        let color = ui.style().interact(&response).text_color();
+        ui.painter().add(Shape::line(
+            vec![center + vec2(-4.0, -2.0), center + vec2(0.0, 2.0), center + vec2(4.0, -2.0)],
+            Stroke::new(1.5, color),
+        ));
     }
 
     fn lut_menu_items(&mut self, ui: &mut Ui) {
