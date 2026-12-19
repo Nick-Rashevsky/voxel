@@ -2990,12 +2990,6 @@ impl Viewer {
                         }
                         ctx.request_repaint_after(Duration::from_millis(300));
                     }
-                    if workflow::keyboard_button(ui)
-                        .on_hover_text(tr("Горячие клавиши", "Shortcuts"))
-                        .clicked()
-                    {
-                        self.shortcuts_open = true;
-                    }
                     ui.separator();
                     let active = !self.loading;
                     ui.add_enabled_ui(active, |ui| {
@@ -3056,6 +3050,13 @@ impl Viewer {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        if workflow::keyboard_button(ui)
+                            .on_hover_text(tr("Горячие клавиши", "Shortcuts"))
+                            .clicked()
+                        {
+                            self.shortcuts_open = true;
+                        }
+
                         if let Some(batch) = &self.pacs.batch {
                             ui.spinner().on_hover_text(batch.progress_label());
                         } else if self.loading {
@@ -4519,7 +4520,12 @@ impl Viewer {
         let control = cfg!(not(target_os = "android")).then_some((None, Preset::HighestDensity));
         let other = PRESET_KEYS.into_iter().zip(Preset::ALL).skip(1)
             .map(|(key, preset)| (Some(key), preset));
-        for (key, preset) in bone.into_iter().chain(control).chain(other) {
+        let experimental = crate::lut::Tissue::ALL.into_iter().map(|t| (None, Preset::Experimental(t)));
+        for (key, preset) in bone.into_iter().chain(control).chain(other).chain(experimental) {
+            if preset == Preset::Experimental(crate::lut::Tissue::GreyLevel) {
+                ui.separator();
+                ui.strong(tr("Экспериментальные", "Experimental"));
+            }
             let label = key.map_or_else(
                 || preset.label().to_owned(),
                 |key| format!("{} · {}", key.name(), preset.label()),
@@ -8802,20 +8808,23 @@ impl Measurements {
                 let n = &self.annotations[series][i];
                 if matches!(n.mark, Mark::Length(..) | Mark::Angle(..) | Mark::Cobb(..)) {
                     let mut enabled = n.caliper;
-                    if ui
-                        .checkbox(
-                            &mut enabled,
-                            tr(
-                                "Caliper · проекция на параллельные срезы",
-                                "Caliper · project onto parallel slices",
-                            ),
-                        )
-                        .on_hover_text(tr(
-                            "Плоскостное измерение, не 3D",
-                            "Planar measurement, not 3D",
-                        ))
-                        .changed()
-                    {
+                    let row = ui.checkbox(&mut enabled, tr("Сквозное измерение", "Caliper"));
+                    let id = row.id.with("caliper-hover");
+                    let now = ui.input(|i| i.time);
+                    if row.hovered() {
+                        let start = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || now));
+                        if now - start >= 1.5 {
+                            egui::Tooltip::for_widget(&row).show(|ui| {
+                                ui.label(tr("Отображает измерение на параллельных срезах. Измерение остаётся плоскостным.",
+                                    "Displays the measurement on parallel slices. The measurement remains planar."));
+                            });
+                        } else {
+                            ui.ctx().request_repaint_after(Duration::from_secs_f64(1.5 - (now - start)));
+                        }
+                    } else {
+                        ui.data_mut(|d| d.remove::<f64>(id));
+                    }
+                    if row.changed() {
                         self.checkpoint_from(series, n.slice, slice);
                         self.annotations.get_mut(series).unwrap()[i].caliper = enabled;
                         ui.close();

@@ -101,89 +101,119 @@ impl Viewer {
             .open(&mut self.shortcuts_open)
             .vscroll(true)
             .show(ctx, |ui| {
-                ui.strong(tr("Общие команды", "General"));
-                let binding = |key: &KeyboardShortcut, text: &str| {
-                    format!("{}   {text}", ctx.format_shortcut(key))
+                let binding = |k: &KeyboardShortcut| ctx.format_shortcut(k);
+                let row = |ui: &mut Ui, key: &str, text: &str| {
+                    egui::Frame::group(ui.style())
+                        .inner_margin(egui::Margin::symmetric(5, 1))
+                        .fill(ui.visuals().extreme_bg_color)
+                        .show(ui, |ui| {
+                            ui.monospace(key);
+                        });
+                    ui.label(text);
+                    ui.end_row();
                 };
-                ui.label(binding(&OPEN_KEY, tr("Открыть DICOM", "Open DICOM")));
-                ui.label(binding(
-                    &ESCAPE_KEY,
-                    tr(
-                        "Отмена / выход из увеличенного окна",
-                        "Cancel / leave maximized pane",
-                    ),
-                ));
-                ui.strong(tr("Навигация", "Navigation"));
-                for button in mouse::BUTTONS {
-                    ui.label(format!(
-                        "{}   {}",
-                        mouse::label(button),
-                        self.mouse.get(button).label()
-                    ));
-                }
-                ui.label(tr(
-                    "Колесо   Срезы · Ctrl+колесо   Масштаб",
-                    "Wheel   Slices · Ctrl+wheel   Zoom",
-                ));
-                ui.label(tr(
-                    "ПКМ на инструменте   Назначить кнопку мыши",
-                    "Right-click a tool   Assign mouse button",
-                ));
-                for measurements in [false, true] {
-                    if measurements {
-                        ui.strong(tr("Измерения", "Measurements"));
-                    }
-                    for (tool, _, _, key) in TOOL_KEYS {
-                        if matches!(
-                            tool,
-                            Tool::Length
-                                | Tool::Angle
-                                | Tool::Cobb
-                                | Tool::Ellipse
-                                | Tool::Outline
-                                | Tool::Hu
-                        ) == measurements
-                        {
-                            ui.label(format!("{key}   {}", tool.label()));
+                let group = |ui: &mut Ui, name: &str| {
+                    ui.strong(name);
+                    ui.label("");
+                    ui.end_row();
+                };
+                egui::Grid::new("shortcut-table")
+                    .striped(true)
+                    .spacing([12., 2.])
+                    .show(ui, |ui| {
+                        group(ui, tr("Общие команды", "General"));
+                        row(ui, &binding(&OPEN_KEY), tr("Открыть DICOM", "Open DICOM"));
+                        row(
+                            ui,
+                            &binding(&ESCAPE_KEY),
+                            tr(
+                                "Отмена / выход из увеличенного окна",
+                                "Cancel / leave maximized pane",
+                            ),
+                        );
+                        group(ui, tr("Навигация", "Navigation"));
+                        for button in mouse::BUTTONS {
+                            row(ui, mouse::label(button), self.mouse.get(button).label());
                         }
-                    }
-                }
-                ui.label(binding(&UNDO_KEY, tr("Отменить", "Undo")));
-                ui.label(binding(
-                    &DELETE_KEY,
-                    tr("Удалить выбранное", "Remove selected"),
-                ));
-                ui.label(tr(
-                    "ПКМ рядом с линией или углом   Caliper",
-                    "Right-click near a line or angle   Caliper",
-                ));
-                ui.strong("2D");
-                ui.label(binding(&LINK_KEY, tr("Связать окна", "Link panes")));
-                ui.label(tr(
-                    "Двойной щелчок   Развернуть окно",
-                    "Double-click   Maximize pane",
-                ));
-                ui.strong("MPR");
-                ui.label(tr(
-                    "Колесо   Листать срезы активной плоскости",
-                    "Wheel   Scroll through the active plane",
-                ));
-                ui.strong("2D / MPR");
-                for (i, (name, _)) in window_presets(Window::linear(0., 1.)).iter().enumerate() {
-                    ui.label(format!("{}   {name}", PRESET_KEYS[i].name()));
-                }
-                ui.strong("3D");
-                ui.label(tr(
-                    "Колесо   Масштаб · Перетаскивание (прокрутка)   Вращение",
-                    "Wheel   Zoom · Scroll tool drag   Orbit",
-                ));
-                for (i, preset) in Preset::ALL.iter().enumerate() {
-                    ui.label(format!(
-                        "{}   {}",
-                        PRESET_KEYS[i].name(),
-                        clinical_preset(*preset).label()
-                    ));
-                }
+                        let wheel = tr("Колесо", "Wheel");
+                        let right = tr("ПКМ", "Right click");
+                        row(ui, wheel, tr("Листать срезы", "Scroll slices"));
+                        row(
+                            ui,
+                            tr("Ctrl + колесо", "Ctrl + wheel"),
+                            tr("Масштаб", "Zoom"),
+                        );
+                        row(
+                            ui,
+                            right,
+                            tr(
+                                "На инструменте — назначить кнопку",
+                                "On tool — assign mouse button",
+                            ),
+                        );
+                        for measurements in [false, true] {
+                            if measurements {
+                                group(ui, tr("Измерения", "Measurements"));
+                            }
+                            for (tool, _, _, key) in TOOL_KEYS {
+                                if matches!(
+                                    tool,
+                                    Tool::Length
+                                        | Tool::Angle
+                                        | Tool::Cobb
+                                        | Tool::Ellipse
+                                        | Tool::Outline
+                                        | Tool::Hu
+                                ) == measurements
+                                {
+                                    row(ui, key, tool.label());
+                                }
+                            }
+                        }
+                        row(ui, &binding(&UNDO_KEY), tr("Отменить", "Undo"));
+                        row(
+                            ui,
+                            &binding(&DELETE_KEY),
+                            tr("Удалить выбранное", "Remove selected"),
+                        );
+                        row(
+                            ui,
+                            right,
+                            tr(
+                                "У линии или угла — сквозное измерение",
+                                "Near line or angle — Caliper",
+                            ),
+                        );
+                        group(ui, "2D");
+                        row(ui, &binding(&LINK_KEY), tr("Связать окна", "Link panes"));
+                        row(
+                            ui,
+                            tr("Двойной щелчок", "Double click"),
+                            tr("Развернуть окно", "Maximize pane"),
+                        );
+                        group(ui, "MPR");
+                        row(
+                            ui,
+                            wheel,
+                            tr("Срезы активной плоскости", "Scroll active plane"),
+                        );
+                        group(ui, "2D / MPR");
+                        for (i, (name, _)) in
+                            window_presets(Window::linear(0., 1.)).iter().enumerate()
+                        {
+                            row(ui, PRESET_KEYS[i].name(), name);
+                        }
+                        group(ui, "3D");
+                        row(ui, wheel, tr("Масштаб", "Zoom"));
+                        row(
+                            ui,
+                            tr("Перетаскивание", "Drag"),
+                            tr("Вращение инструментом прокрутки", "Orbit with scroll tool"),
+                        );
+                        for (key, p) in PRESET_KEYS.into_iter().zip(Preset::ALL) {
+                            row(ui, key.name(), clinical_preset(p).label());
+                        }
+                    });
             });
     }
 }
