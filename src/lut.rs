@@ -2,6 +2,10 @@ use crate::{i18n::tr, volume::Window};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
+#[path="tissue.rs"]
+mod tissue;
+pub use tissue::Tissue;
+
 pub const TABLE_SIZE: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,6 +21,7 @@ pub enum Preset {
     Dense,
     CtBone,
     HighestDensity,
+    Experimental(Tissue),
 }
 
 #[derive(Clone, Copy)]
@@ -53,6 +58,7 @@ impl Preset {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Experimental(t) => t.label(),
             Self::Tissue => tr("Мягкие ткани", "Soft tissue"),
             Self::Bone => tr("Кости", "Bone"),
             Self::Vessels => tr("Сосуды с контрастом", "Contrast vessels"),
@@ -181,7 +187,7 @@ impl Preset {
                     ]
                 }
             }
-            Self::CtBone | Self::HighestDensity => unreachable!("Windowed material has no HU stops"),
+            Self::CtBone | Self::HighestDensity | Self::Experimental(_) => unreachable!("Windowed material has no HU stops"),
         }
     }
 
@@ -191,6 +197,10 @@ impl Preset {
         }
         let [low, high] = self.base_domain();
         let stops = self.stops();
+        interpolate(stops, low, high)
+    }
+}
+fn interpolate(stops: &[Stop], low:f32, high:f32)->Vec<[f32;4]> {
         let mut next = 0;
         (0..TABLE_SIZE)
             .map(|i| {
@@ -209,7 +219,8 @@ impl Preset {
                 [rgb.x, rgb.y, rgb.z, a.density + (b.density - a.density) * t]
             })
             .collect()
-    }
+}
+impl Preset {
 
     pub fn base_domain(self) -> [f32; 2] {
         if self == Self::Gray || self.windowed().is_some() {
@@ -221,6 +232,7 @@ impl Preset {
 
     pub(crate) fn windowed(self) -> Option<Windowed> {
         match self {
+            Self::Experimental(t) => Some(Windowed::Experimental(t)),
             Self::CtBone => Some(Windowed::CtBone),
             Self::HighestDensity => Some(Windowed::HighestDensity),
             _ => None,
@@ -230,7 +242,7 @@ impl Preset {
     pub(crate) fn default_window(self) -> Option<Window> {
         match self {
             Self::CtBone => Some(Window::linear(350.0, 600.0)),
-            Self::HighestDensity => Some(Window::linear(40.0, 400.0)),
+            Self::Experimental(_) | Self::HighestDensity => Some(Window::linear(40.0, 400.0)),
             _ => None,
         }
     }
@@ -295,7 +307,9 @@ impl Transfer {
     }
 
     pub fn domain(self) -> [f32; 2] {
-        if self.preset.windowed().is_some() {
+        if let Preset::Experimental(t) = self.preset {
+            t.domain(self.window)
+        } else if self.preset.windowed().is_some() {
             window_domain(self.window)
         } else if self.preset == Preset::Gray {
             let width = self.window.width.max(1.0);
@@ -345,11 +359,13 @@ impl MaterialCurve {
 pub(crate) enum Windowed {
     CtBone,
     HighestDensity,
+    Experimental(Tissue),
 }
 
 impl Windowed {
     fn table(self) -> Vec<[f32; 4]> {
         let (start, width, low_color, high_color) = match self {
+            Self::Experimental(t) => return t.table(),
             // WW 600 / WL 350 places the two knees at 165 and 385 HU.
             Self::CtBone => (115.0 / 600.0, 220.0 / 600.0, [0.76, 0.69, 0.59], [0.98, 0.95, 0.89]),
             Self::HighestDensity => (0.68, 1.0 - 0.68, [0.94; 3], [0.94; 3]),
@@ -359,7 +375,13 @@ impl Windowed {
                 let x = i as f32 / (TABLE_SIZE - 1) as f32;
                 let u = ((x - start) / width).clamp(0.0, 1.0);
                 let sigma = u * u * (3.0 - 2.0 * u);
-                let color = Vec3::from_array(low_color).lerp(Vec3::from_array(high_color), sigma);
+                let color = if self == Self::CtBone {
+                    let colors = [[152u8,105,78],[195,155,119],[221,195,162],[239,224,201],[255,248,235]];
+                    let x = sigma * 4.0;
+                    let i = (x as usize).min(3);
+                    let rgb = |j:usize| Vec3::from_array(colors[j].map(|v| v as f32 / 255.0));
+                    rgb(i).lerp(rgb(i+1), x-i as f32)
+                } else { Vec3::from_array(low_color).lerp(Vec3::from_array(high_color), sigma) };
                 [color.x, color.y, color.z, sigma]
             })
             .collect()
@@ -367,7 +389,7 @@ impl Windowed {
 
     pub(crate) fn light(self, detailed: bool) -> [f32; 4] {
         match self {
-            Self::CtBone => [0.38, 0.58, if detailed { 0.025 } else { 0.0 }, 26.0],
+            Self::Experimental(_) | Self::CtBone => [0.38, 0.58, if detailed { 0.025 } else { 0.0 }, 26.0],
             Self::HighestDensity => [0.26, 0.72, if detailed { 0.065 } else { 0.0 }, 24.0],
         }
     }

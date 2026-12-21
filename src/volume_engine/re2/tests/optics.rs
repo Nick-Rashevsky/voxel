@@ -209,7 +209,7 @@ fn analytical_partition_order_and_termination_bounds() {
 
 #[test]
 fn presets_preserve_extinction_and_encode_linear_color() {
-    for preset in Preset::ALL {
+    for preset in Preset::ALL.into_iter().chain(crate::lut::Tissue::ALL.map(Preset::Experimental)) {
         let table = preset.table();
         for row in table {
             let encoded = crate::volume_engine::re2::optics::encode_material(row);

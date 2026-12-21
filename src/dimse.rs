@@ -56,7 +56,7 @@ const STORAGE_SUFFIXES: &[&str] = &[
     "77.1.6", "128", "128.1", "130", "481.1", "104.1", "88.11", "88.22", "88.33",
 ];
 
-const TIMEOUT: Duration = Duration::from_secs(120);
+const TIMEOUT: Duration = Duration::from_secs(300);
 const MESSAGE_ID: u16 = 1;
 const SOP_CLASS: Tag = Tag(0, 0x0002);
 const COMMAND: Tag = Tag(0, 0x0100);
@@ -408,7 +408,7 @@ impl Network<'_> {
         trace.event(
             "outbound_association_start",
             format_args!(
-                "remote={} called_ae={:?} calling_ae={:?} connect_timeout_ms=8000 io_timeout_ms={}",
+                "remote={} called_ae={:?} calling_ae={:?} connect_timeout_ms=30000 io_timeout_ms={}",
                 self.server,
                 self.server_ae,
                 self.local_ae,
@@ -418,7 +418,7 @@ impl Network<'_> {
         let mut options = ClientAssociationOptions::new()
             .calling_ae_title(self.local_ae)
             .called_ae_title(self.server_ae)
-            .connection_timeout(Duration::from_secs(8))
+            .connection_timeout(Duration::from_secs(30))
             .read_timeout(TIMEOUT)
             .write_timeout(TIMEOUT)
             .max_pdu_length(65_536);
@@ -875,6 +875,45 @@ impl<A: SyncAssociation<TcpStream>> Wire<A> {
     }
 
     fn retrieve_result(
+        &mut self,
+        service: Service,
+        mut receiver: Option<&mut StoreReceiver<'_>>,
+        trace: &Trace<'_>,
+        progress: &DownloadProgress,
+    ) -> Result<()> {
+        // C-MOVE data arrives on a second socket. A quiet control connection
+        // is not a stalled download. Monitor actual payload on either transport.
+        let socket = self.association.inner_stream().try_clone()?;
+        socket.set_read_timeout(None)?;
+        let finished = AtomicBool::new(false);
+        thread::scope(|scope| {
+            let watch = scope.spawn(|| {
+                let mut bytes = progress.snapshot().bytes;
+                let mut last = std::time::Instant::now();
+                let mut limit = TIMEOUT;
+                while !finished.load(Ordering::Acquire) {
+                    let current = progress.snapshot().bytes;
+                    if current != bytes {
+                        bytes = current;
+                        last = std::time::Instant::now();
+                        limit = Duration::from_secs(180);
+                    }
+                    if progress.cancelled() || last.elapsed() >= limit {
+                        let _ = socket.shutdown(Shutdown::Both);
+                        break;
+                    }
+                    thread::park_timeout(Duration::from_millis(100));
+                }
+                let _ = socket.set_read_timeout(Some(TIMEOUT));
+            });
+            let result = self.read_retrieval(service, receiver.take(), trace, progress);
+            finished.store(true, Ordering::Release);
+            watch.thread().unpark();
+            result
+        })
+    }
+
+    fn read_retrieval(
         &mut self,
         service: Service,
         mut receiver: Option<&mut StoreReceiver<'_>>,

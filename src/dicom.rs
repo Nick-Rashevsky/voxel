@@ -188,6 +188,7 @@ pub fn readable_date(date: &str) -> String {
 }
 
 pub struct Series {
+    pub incomplete: bool,
     pub title: String,
     pub study: String,
     pub study_id: Option<String>,
@@ -215,6 +216,10 @@ impl Series {
     }
 
     pub(crate) fn volume_while(&self, running: impl Fn() -> bool) -> Result<Volume> {
+        ensure!(
+            !self.incomplete,
+            LocalizedError("Серия загружена не полностью", "Incomplete series")
+        );
         let cancelled = LocalizedError("Реконструкция отменена", "Reconstruction cancelled");
         ensure!(running(), cancelled);
         let first = self.frames.first().context(LocalizedError(
@@ -396,6 +401,25 @@ fn read_file(
     read: impl FnOnce(File) -> Result<DefaultDicomObject>,
 ) -> Result<DefaultDicomObject> {
     File::open(path).map_err(anyhow::Error::from).and_then(read)
+}
+
+pub(crate) fn cache_identity(path: &Path, expected: &str) -> Result<(String, String)> {
+    // Validate encoded lengths without materializing pixel data.
+    crate::vault::validate(File::open(path)?, &crate::vault::Progress::default())?;
+    let object = read_file(path, read_header)?;
+    let study = required_text(&object, Tag(0x20, 0xd), "Study UID")?;
+    let series = required_text(&object, Tag(0x20, 0xe), "Series UID")?;
+    let sop = required_text(&object, Tag(8, 0x18), "SOP UID")?;
+    ensure!(
+        study == expected
+            && crate::pacs::valid_uid(&series)
+            && crate::pacs::valid_uid(&sop)
+            && object.meta().media_storage_sop_instance_uid() == sop
+            && object.meta().media_storage_sop_class_uid()
+                == required_text(&object, Tag(8, 0x16), "SOP class")?,
+        "Invalid cached object identity"
+    );
+    Ok((series, sop))
 }
 
 pub fn index_study(paths: Vec<PathBuf>, study_uid: &str) -> Result<Vec<IndexedSeries>> {
@@ -1108,6 +1132,7 @@ impl SeriesBuilder {
             0.0
         };
         Series {
+            incomplete: false,
             title: self.title,
             study: self.study,
             study_id: self.study_id,

@@ -6,6 +6,7 @@ mod settings_ui;
 #[cfg(not(target_os = "android"))]
 mod residency;
 mod edit;
+mod workflow;
 mod export_ui;
 mod vault;
 
@@ -224,6 +225,7 @@ struct SurfaceTask {
 }
 
 enum Message {
+    SeriesReady(usize, CachedStudy),
     ExportDrives(Result<Vec<crate::export::Drive>>),
     Exported(Result<u64>),
     Library {
@@ -254,6 +256,7 @@ enum Message {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LoadDialog {
+    Reconstruct(Layout),
     None,
     Catalog,
     Pacs,
@@ -287,6 +290,7 @@ struct PacsDialog {
     date_preset: Option<DatePreset>,
     table: StudyTable,
     log: PacsLog,
+    progressive: bool,
     transfer: Option<PacsTransfer>,
     batch: Option<PacsBatch>,
     log_export: Option<LogExport>,
@@ -373,7 +377,16 @@ impl PacsTransfer {
             self.sample_time = Instant::now();
         }
         let fraction = snapshot.fraction();
-        let stage = if snapshot.complete {
+        if !snapshot.complete && ui.small_button(tr("Отменить", "Cancel")).clicked() {
+            self.progress.cancel();
+        }
+        let stage = if self.progress.cancelled() {
+            tr("Отмена…", "Cancelling…")
+        } else if self.progress.retry.load(Ordering::Relaxed) > 0 {
+            tr("Повторное подключение", "Reconnecting")
+        } else if snapshot.bytes == 0 {
+            tr("Ожидание первых данных", "Waiting for first data")
+        } else if snapshot.complete {
             tr("Подготовка снимков", "Preparing images")
         } else if fraction == Some(1.0) {
             tr(
@@ -383,6 +396,13 @@ impl PacsTransfer {
         } else {
             tr("Загрузка исследования", "Downloading study")
         };
+        let (index, total) = self.progress.series();
+        if total > 1 {
+            ui.label(localized_format!(
+                "Серия {index} из {total}",
+                "Series {index} of {total}"
+            ));
+        }
         let count = if snapshot.expected > 0 {
             format!("{} / {}", snapshot.received, snapshot.expected)
         } else {
@@ -801,6 +821,9 @@ pub struct Viewer {
     touch_repaint: Option<Duration>,
     show_series: bool,
     series_drag: Option<SeriesDrag>,
+    shortcuts_open: bool,
+    confirm_clear: bool,
+    partial_series: BTreeSet<SeriesKey>,
     generation: u64,
     volume: Option<Arc<Volume>>,
     #[cfg(not(target_os = "android"))]
@@ -990,6 +1013,9 @@ impl Viewer {
             touch_repaint: None,
             show_series: true,
             series_drag: None,
+            shortcuts_open: false,
+            confirm_clear: false,
+            partial_series: Default::default(),
             generation: 0,
             volume: None,
             #[cfg(not(target_os = "android"))]
@@ -1777,7 +1803,14 @@ impl Viewer {
             .flatten();
         #[cfg(not(target_os = "android"))]
         let cacheable = self.primary.as_ref().is_some_and(|previous| {
-            !matches!(self.series_source(&previous.key), Some(Source::Vault { .. }))
+            self.recent
+                .studies
+                .iter()
+                .any(|e| e.series.study == previous.key.study)
+                && !matches!(
+                    self.series_source(&previous.key),
+                    Some(Source::Vault { .. })
+                )
         });
         #[cfg(not(target_os = "android"))]
         if cacheable
@@ -1884,6 +1917,18 @@ impl Viewer {
 
         app_log::event("reconstruction.request", format_args!("layout={layout:?}"));
         let slot = self.inspected_slot();
+        if self
+            .inspected_series()
+            .is_some_and(|s| s.incomplete || self.partial_series.contains(&s.key))
+        {
+            self.status = tr(
+                "Неполная серия PACS · реконструкция недоступна",
+                "Incomplete PACS series · reconstruction unavailable",
+            )
+            .into();
+            self.status_error = true;
+            return;
+        }
         if slot == 0 && self.volume.is_some() {
             self.requested_layout = None;
             self.volume_pending = None;
@@ -2160,7 +2205,9 @@ impl Viewer {
                                     self.recent.cache(series.clone());
                                 }
                                 self.recent.cache(next.clone());
-                                if opens_study || switches_study {
+                                if let LoadDialog::Reconstruct(layout) = dialog {
+                                    self.resume_layout(ctx, layout);
+                                } else if opens_study || switches_study {
                                     self.open_automatic_grid(&library.series);
                                 } else if dialog == LoadDialog::Grid {
                                     self.refresh_automatic_link();
@@ -2202,6 +2249,7 @@ impl Viewer {
                                 LoadDialog::None
                                 | LoadDialog::Series
                                 | LoadDialog::PacsRecent
+                                | LoadDialog::Reconstruct(_)
                                 | LoadDialog::Grid => {}
                             }
                         }
@@ -2418,7 +2466,79 @@ impl Viewer {
                         Err(error) => self.pacs.error = format!("{error:#}"),
                     }
                 }
+                Message::SeriesReady(server, study) => {
+                    for entry in &study.series {
+                        self.partial_series.remove(&entry.key);
+                    }
+                    let study = Arc::new(study);
+                    self.cached_catalog.register_cache(&study);
+                    self.recent.remember_cached(&study);
+                    self.pacs.cache.insert(
+                        (
+                            server,
+                            study.study_uid.clone(),
+                            study.requested_series.clone(),
+                        ),
+                        study.clone(),
+                    );
+                    self.show_series = true;
+                    if let Some(batch) = &mut self.pacs.batch {
+                        if !batch.opened && !batch.opening {
+                            batch.ready.push_back(study);
+                            self.advance_pacs_batch(ctx, server);
+                        }
+                    } else if !self.pacs.progressive {
+                        self.pacs.progressive = true;
+                        self.loading = false;
+                        self.catalog.open = false;
+                        let key = study.series[0].key.clone();
+                        self.load(
+                            ctx,
+                            Source::Cache(study),
+                            Some(key),
+                            LoadDialog::Series,
+                            tr("Открываем готовую серию", "Opening complete series"),
+                        );
+                    }
+                }
                 Message::Cached(server, uid, series, result) => {
+                    if let Ok(cache) = &result {
+                        for entry in &cache.series {
+                            if cache.complete || cache.ready.contains(&entry.key.series) {
+                                self.partial_series.remove(&entry.key);
+                            } else {
+                                self.partial_series.insert(entry.key.clone());
+                            }
+                        }
+                    }
+                    let background = std::mem::take(&mut self.pacs.progressive);
+                    if background
+                        || self
+                            .pacs
+                            .transfer
+                            .as_ref()
+                            .is_some_and(|t| t.progress.cancelled())
+                    {
+                        if !background {
+                            self.loading = false;
+                        }
+                        self.pacs.busy = false;
+                        self.pacs.transfer = None;
+                        if let Ok(study) = result {
+                            let study = Arc::new(study);
+                            self.register_batch_study(&study);
+                            self.pacs.cache.insert((server, uid, series), study.clone());
+                            self.status = if study.complete {
+                                tr("Загрузка завершена", "Download complete")
+                            } else {
+                                tr("Неполная загрузка PACS", "Partial PACS delivery")
+                            }
+                            .into();
+                        } else {
+                            self.status = tr("Загрузка остановлена", "Download stopped").into();
+                        }
+                        continue;
+                    }
                     if self.pacs.batch.is_some() {
                         self.pacs_batch_result(ctx, server, uid, result);
                         continue;
@@ -2840,6 +2960,36 @@ impl Viewer {
                     );
                     icon(&p, rect.rect.center(), Icon::Layers, colors.accent);
                     ui.label(RichText::new(app_name()).size(16.0).strong());
+                    if let Some(batch) = &mut self.pacs.batch
+                        && !self.catalog.open
+                    {
+                        if ui
+                            .small_button(format!("PACS · {}", tr("Отменить", "Cancel")))
+                            .clicked()
+                        {
+                            batch.queued.clear();
+                            for t in batch.active.values() {
+                                t.progress.cancel();
+                            }
+                        }
+                    }
+                    if self.pacs.progressive
+                        && let Some(t) = &self.pacs.transfer
+                    {
+                        let s = t.progress.snapshot();
+                        let (index, total) = t.progress.series();
+                        if ui
+                            .small_button(format!(
+                                "PACS {index}/{total} · {} · {}",
+                                s.received,
+                                tr("Отменить", "Cancel")
+                            ))
+                            .clicked()
+                        {
+                            t.progress.cancel();
+                        }
+                        ctx.request_repaint_after(Duration::from_millis(300));
+                    }
                     ui.separator();
                     let active = !self.loading;
                     ui.add_enabled_ui(active, |ui| {
@@ -2900,6 +3050,13 @@ impl Viewer {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        if workflow::keyboard_button(ui)
+                            .on_hover_text(tr("Горячие клавиши", "Shortcuts"))
+                            .clicked()
+                        {
+                            self.shortcuts_open = true;
+                        }
+
                         if let Some(batch) = &self.pacs.batch {
                             ui.spinner().on_hover_text(batch.progress_label());
                         } else if self.loading {
@@ -2917,6 +3074,8 @@ impl Viewer {
         let mut next = None;
         let can_drag = self.series().is_some() && self.can_drag_series(ctx);
         let mut drag = None;
+        let mut forget = None;
+        let idle = !self.loading && !self.pacs.busy && !self.vault.busy() && self.export.is_none();
         SidePanel::left("series")
             .exact_width(width)
             .resizable(false)
@@ -2932,6 +3091,12 @@ impl Viewer {
                     ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
                 }
                 ui.label(RichText::new(tr("Недавние исследования", "Recent studies")).strong());
+                if ui
+                    .add_enabled(idle, Button::new(tr("Очистить список…", "Clear list…")))
+                    .clicked()
+                {
+                    self.confirm_clear = true;
+                }
                 ScrollArea::vertical()
                     .id_salt("recent_studies")
                     .auto_shrink([false, false])
@@ -2968,6 +3133,16 @@ impl Viewer {
                                     .corner_radius(colors.rounding)
                                     .show(ui, |ui| {
                                         ui.horizontal(|ui| {
+                                            if ui
+                                                .add_enabled(idle, Button::new("×"))
+                                                .on_hover_text(tr(
+                                                    "Убрать из недавних и очистить кэш",
+                                                    "Remove from recent studies and clear cache",
+                                                ))
+                                                .clicked()
+                                            {
+                                                forget = Some(study.series.study.clone());
+                                            }
                                             let label = if study.expanded {
                                                 tr("Свернуть серии", "Collapse series")
                                             } else {
@@ -3045,6 +3220,20 @@ impl Viewer {
                                                     info.frames,
                                                     slot,
                                                 );
+                                                let details = if self.partial_series.contains(key) {
+                                                    format!(
+                                                        "{} · {details}",
+                                                        tr("Неполная", "Incomplete")
+                                                    )
+                                                } else if self.cached_catalog.source(key).is_some()
+                                                {
+                                                    format!(
+                                                        "{} · {details}",
+                                                        tr("Готова", "Complete")
+                                                    )
+                                                } else {
+                                                    details
+                                                };
                                                 let response = series_card(
                                                     ui, title, &details, selected, can_drag,
                                                 );
@@ -3075,6 +3264,9 @@ impl Viewer {
                         }
                     });
             });
+        if let Some(uid) = forget {
+            self.forget_recent(&uid);
+        }
         if let Some(drag) = drag {
             self.series_drag = Some(drag);
         }
@@ -3325,7 +3517,7 @@ impl Viewer {
         // The tap that opens this modal must not also dismiss it via the backdrop.
         if dialog.inner
             || dialog.response.should_close()
-            || ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+            || ctx.input_mut(|input| input.consume_shortcut(&ESCAPE_KEY))
         {
             self.touch_window_open = false;
         }
@@ -3958,6 +4150,22 @@ impl Viewer {
                 let gap = 5.0;
                 let area = ui.available_size().max(vec2(1.0, 1.0));
                 let (rect, _) = ui.allocate_exact_size(area, Sense::hover());
+                if self.layout != Layout::Source && self.volume.is_none() {
+                    let message = self
+                        .volume_error
+                        .as_ref()
+                        .map(ToString::to_string)
+                        .unwrap_or_else(|| tr("Подготовка объёма…", "Preparing volume…").into());
+                    ui.painter().text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        message,
+                        FontId::proportional(16.0),
+                        colors.text_secondary,
+                    );
+                    self.series_drop(ui, rect, None);
+                    return;
+                }
                 if self.series().is_none() {
                     let painter = ui.painter();
                     painter.rect_filled(rect, 8.0, CANVAS);
@@ -4022,6 +4230,9 @@ impl Viewer {
                             }
                         }
                     }
+                }
+                if self.layout != Layout::Source {
+                    self.series_drop(ui, rect, None);
                 }
             });
     }
@@ -4259,7 +4470,7 @@ impl Viewer {
             ui.horizontal_wrapped(|ui| {
                 if self.style == RenderStyle::Vr {
                     ui.label(tr("Пресет 3D", "3D preset"));
-                    self.lut_selector(ui, "toolbar-volume-lut", 164.0);
+                    self.lut_selector(ui);
                     if self.lut_preset.windowed().is_some()
                         && std::env::var("VOXEL_DEVELOPER").as_deref() == Ok("1")
                     {
@@ -4296,38 +4507,59 @@ impl Viewer {
         )
     }
 
-    fn lut_selector(&mut self, ui: &mut Ui, id: &'static str, width: f32) {
-        ComboBox::from_id_salt(id)
-            .width(width.max(90.0))
-            .truncate()
-            .selected_text(self.lut_preset.label())
-            .show_ui(ui, |ui| self.lut_menu_items(ui));
+    fn lut_selector(&mut self, ui: &mut Ui) {
+        // Match the old indicator's 13.4 pt advance without drawing a font glyph.
+        const SLOT: f32 = 13.4;
+        let spacer = egui::Atom {
+            size: Some(vec2((SLOT - ui.spacing().icon_spacing).max(0.0), 0.0)),
+            ..Default::default()
+        };
+        let label = format!("{} ", self.lut_preset.label());
+        let response = ui.menu_button((label, spacer), |ui| self.lut_menu_items(ui)).response;
+        let center = response.rect.right_center()
+            - vec2(ui.spacing().button_padding.x + SLOT * 0.5, 0.0);
+        let color = ui.style().interact(&response).text_color();
+        ui.painter().add(Shape::line(
+            vec![center + vec2(-4.0, -2.0), center + vec2(0.0, 2.0), center + vec2(4.0, -2.0)],
+            Stroke::new(1.5, color),
+        ));
     }
 
     fn lut_menu_items(&mut self, ui: &mut Ui) {
-        let bone = [(Some(PRESET_KEYS[0]), clinical_preset(Preset::Bone))];
-        let control = cfg!(not(target_os = "android")).then_some((None, Preset::HighestDensity));
-        let other = PRESET_KEYS.into_iter().zip(Preset::ALL).skip(1)
-            .map(|(key, preset)| (Some(key), preset));
-        for (key, preset) in bone.into_iter().chain(control).chain(other) {
-            let label = key.map_or_else(
-                || preset.label().to_owned(),
-                |key| format!("{} · {}", key.name(), preset.label()),
-            );
-            if ui
-                .add_enabled(
-                    self.calibrated_volume || preset == Preset::Gray,
-                    Button::new(label).selected(self.lut_preset == preset),
-                )
-                .on_disabled_hover_text(tr(
-                    "Нужна серия КТ с калибровкой HU",
-                    "Requires a CT series calibrated in HU",
-                ))
-                .clicked()
-            {
-                self.select_preset(preset);
-                ui.close();
+        ui.menu_button(tr("Универсальные LUT", "Universal LUTs"), |ui| {
+            for preset in Preset::ALL {
+                self.preset_entry(ui, preset);
             }
+            #[cfg(not(target_os = "android"))]
+            self.preset_entry(ui, Preset::HighestDensity);
+        });
+        ui.menu_button(tr("Тканевые пресеты КТ", "CT Tissue Presets"), |ui| {
+            #[cfg(not(target_os = "android"))]
+            self.preset_entry(ui, Preset::CtBone);
+            for tissue in crate::lut::Tissue::ALL {
+                self.preset_entry(ui, Preset::Experimental(tissue));
+            }
+        });
+    }
+
+    fn preset_entry(&mut self, ui: &mut Ui, preset: Preset) {
+        let mut label = preset.label().to_owned();
+        if let Preset::Experimental(t) = preset && t != crate::lut::Tissue::Heart {
+            label.push_str(tr(" (эксп.)", " (experimental)"));
+        }
+        if self.lut_preset == preset {
+            label.insert_str(0, "✔ ");
+        }
+        let mut button = Button::new(label).selected(self.lut_preset == preset);
+        if let Some(i) = Preset::ALL.into_iter().position(|p| clinical_preset(p) == preset) {
+            button = button.shortcut_text(PRESET_KEYS[i].name());
+        }
+        if ui.add_enabled(self.calibrated_volume || preset == Preset::Gray, button)
+            .on_disabled_hover_text(tr("Нужна серия КТ с калибровкой HU", "Requires a CT series calibrated in HU"))
+            .clicked()
+        {
+            self.select_preset(preset);
+            ui.close_kind(egui::UiKind::Menu);
         }
     }
 
@@ -4351,8 +4583,8 @@ impl Viewer {
 
     fn lut_controls(&mut self, ui: &mut Ui) {
         ui.separator();
-        ui.small(tr("Пресет 3D", "3D preset"));
-        self.lut_selector(ui, "volume_lut", ui.available_width() - 12.0);
+        #[cfg(target_os = "android")]
+        self.lut_selector(ui);
         let table = self.projection().transfer.table();
         let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), Sense::hover());
         let step = strip.width() / 56.0;
@@ -4532,6 +4764,7 @@ impl Viewer {
             return false;
         }
         self.picker.is_none()
+            && !self.confirm_clear
             && !self.vault.open
             && !self.catalog.open
             && self.pacs.log_export.is_none()
@@ -4542,10 +4775,7 @@ impl Viewer {
     }
 
     fn can_drag_series(&self, ctx: &Context) -> bool {
-        self.layout == Layout::Source
-            && !self.loading
-            && self.view_input_available()
-            && !Popup::is_any_open(ctx)
+        !self.loading && self.view_input_available() && !Popup::is_any_open(ctx)
     }
 
     fn shortcuts_available(&self, ctx: &Context) -> bool {
@@ -4826,6 +5056,10 @@ impl Viewer {
 
     fn source_view(&mut self, ui: &mut Ui, rect: Rect, slot: usize) {
         self.paint_source_view(ui, rect, slot);
+        self.series_drop(ui, rect, Some(slot));
+    }
+
+    fn series_drop(&mut self, ui: &mut Ui, rect: Rect, slot: Option<usize>) {
         if self.series_drag.is_none() || !self.can_drag_series(ui.ctx()) {
             return;
         }
@@ -4855,7 +5089,11 @@ impl Viewer {
         }
         if released {
             let drag = self.series_drag.take().unwrap();
-            self.open_in_grid(ui.ctx(), slot, drag.key);
+            if let Some(slot) = slot {
+                self.open_in_grid(ui.ctx(), slot, drag.key);
+            } else {
+                self.drop_reconstruction(ui.ctx(), drag.key);
+            }
             ui.ctx().request_repaint();
             return;
         }
@@ -4869,7 +5107,10 @@ impl Viewer {
             StrokeKind::Inside,
         );
 
-        let label = localized_format!("Открыть в окне {}", "Open in pane {}", slot + 1);
+        let label = slot.map_or_else(
+            || tr("Перестроить", "Reconstruct").to_string(),
+            |slot| localized_format!("Открыть в окне {}", "Open in pane {}", slot + 1),
+        );
         let label =
             painter.layout_no_wrap(label, FontId::proportional(11.0), colors.selection_text);
         let badge = Rect::from_center_size(
@@ -4957,8 +5198,20 @@ impl Viewer {
             }
             self.source_focus = slot;
         }
-        let editing = self.measurements.claim(&response, &series.key, Slice::Source(self.slot_view(slot).unwrap().frame));
-        if editing { action.tool=Tool::Idle; wheel=0; self.playing=false; }
+        self.measurements
+            .editor
+            .sources
+            .insert(series.key.clone(), Arc::downgrade(&series));
+        let editing = self.measurements.claim(
+            &response,
+            &series.key,
+            Slice::Source(self.slot_view(slot).unwrap().frame),
+        );
+        if editing {
+            action.tool = Tool::Idle;
+            wheel = 0;
+            self.playing = false;
+        }
         let can_enlarge = self.view_input_available();
         let defer_click = click_measurement(touch_tool) || self.measurements.arrow.is_some();
         let clicks = if editing { PaneClicks::default() } else {
@@ -7059,8 +7312,8 @@ impl Viewer {
             .path()
             .to_owned();
         let connection = self.pacs.servers[server].clone();
-        let allow_partial =
-            series.is_some() || (self.vault.automatic && self.vault.session.is_some());
+        let sender = self.sender.clone();
+        let repaint = ctx.clone();
         let expected = expected.or_else(|| {
             if series.is_some() {
                 return None;
@@ -7080,14 +7333,17 @@ impl Viewer {
         let transfer = PacsTransfer::new(progress.clone());
         let log = self.pacs.log.clone();
         self.task(ctx, move || {
-            let result = connection.cache_study(
+            let result = connection.download(
                 &uid,
                 series.as_deref(),
                 expected,
-                allow_partial,
                 &directory,
                 &log,
                 &progress,
+                |study| {
+                    let _ = sender.send(Message::SeriesReady(server, study));
+                    repaint.request_repaint();
+                },
             );
             Message::Cached(server, uid, series, result)
         });
@@ -7990,7 +8246,7 @@ impl eframe::App for Viewer {
         if self.series_drag.is_some()
             && (!self.can_drag_series(ctx)
                 || ctx.input_mut(|input| {
-                    !input.focused || input.consume_key(Modifiers::NONE, Key::Escape)
+                    !input.focused || input.consume_shortcut(&ESCAPE_KEY)
                 }))
         {
             self.series_drag = None;
@@ -8009,6 +8265,7 @@ impl eframe::App for Viewer {
         let shortcuts_available = self.shortcuts_available(ctx);
         let compact = ctx.content_rect().width() < 1240.0;
         self.header(ctx);
+        self.workflow_windows(ctx);
         self.footer(ctx);
         if self.enlarged.is_none()
             && self.show_series
@@ -8056,14 +8313,14 @@ impl eframe::App for Viewer {
                     self.select_tool(tool);
                     ctx.request_repaint();
                 }
-                if ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::Z))
+                if ctx.input_mut(|input| input.consume_shortcut(&UNDO_KEY))
                     && let Some(slice) = self.current_slice()
                     && let Some(key) = self.inspected_series().map(|series| series.key.clone())
                 {
                     self.measurements.undo_edit(&key,slice);
                     ctx.request_repaint();
                 }
-                if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Delete))
+                if ctx.input_mut(|i|i.consume_shortcut(&DELETE_KEY))
                     && let Some(slice)=self.current_slice()
                     && let Some(key)=self.inspected_series().map(|s|s.key.clone())
                     && let Some(index)=self.measurements.selected(&key,slice) {
@@ -8087,12 +8344,12 @@ impl eframe::App for Viewer {
                 self.set_window(window_presets(original)[index].1);
                 ctx.request_repaint();
             }
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            if ctx.input_mut(|i| i.consume_shortcut(&ESCAPE_KEY)) {
                 if !self.measurements.abort_edit() {self.enlarged = None;}
                 self.measurements.cancel();
                 ctx.request_repaint();
             }
-            if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::O)) {
+            if ctx.input_mut(|i| i.consume_shortcut(&OPEN_KEY)) {
                 self.choose_dicom();
                 ctx.request_repaint();
             }
@@ -8168,6 +8425,12 @@ fn engine_failure(failure: EngineFailure) -> &'static str {
     }
 }
 
+const OPEN_KEY: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
+const UNDO_KEY: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
+const DELETE_KEY: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::Delete);
+const LINK_KEY: KeyboardShortcut = KeyboardShortcut::new(Modifiers::SHIFT, Key::L);
+const ESCAPE_KEY: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::Escape);
+
 const TOOL_KEYS: [(Tool, Key, Modifiers, &str); 10] = [
     (Tool::Scroll, Key::S, Modifiers::NONE, "S"),
     (Tool::Length, Key::L, Modifiers::NONE, "L"),
@@ -8199,7 +8462,7 @@ fn link_shortcut(ctx: &Context) -> bool {
             matches!(event, Event::Key {
             key, physical_key, modifiers,
             pressed: true, repeat: false,
-        } if (*key == Key::L || *physical_key == Some(Key::L)) && modifiers.matches_exact(Modifiers::SHIFT))
+        } if (*key == LINK_KEY.logical_key || *physical_key == Some(LINK_KEY.logical_key)) && modifiers.matches_exact(LINK_KEY.modifiers))
         })
     })
 }
@@ -8521,7 +8784,7 @@ impl Measurements {
                 .get(series)?
                 .iter()
                 .enumerate()
-                .filter(|(_, note)| note.slice == slice)
+                .filter(|(_, note)| self.editor.visible(series, note, slice))
                 .map(|(index, note)| (index, measure::distance(&note.mark, view, point)))
                 .filter(|&(_, distance)| distance <= 16.0)
                 .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -8555,6 +8818,33 @@ impl Measurements {
                     self.cancel();
                     self.arrow = Some((series.clone(), slice, point));
                     ui.close();
+                }
+            }
+            if let Some(i) = nearest {
+                let n = &self.annotations[series][i];
+                if matches!(n.mark, Mark::Length(..) | Mark::Angle(..) | Mark::Cobb(..)) {
+                    let mut enabled = n.caliper;
+                    let row = ui.checkbox(&mut enabled, tr("Сквозное измерение", "Caliper"));
+                    let id = row.id.with("caliper-hover");
+                    let now = ui.input(|i| i.time);
+                    if row.hovered() {
+                        let start = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || now));
+                        if now - start >= 1.5 {
+                            egui::Tooltip::for_widget(&row).show(|ui| {
+                                ui.label(tr("Отображает измерение на параллельных срезах. Измерение остаётся плоскостным.",
+                                    "Displays the measurement on parallel slices. The measurement remains planar."));
+                            });
+                        } else {
+                            ui.ctx().request_repaint_after(Duration::from_secs_f64(1.5 - (now - start)));
+                        }
+                    } else {
+                        ui.data_mut(|d| d.remove::<f64>(id));
+                    }
+                    if row.changed() {
+                        self.checkpoint_from(series, n.slice, slice);
+                        self.annotations.get_mut(series).unwrap()[i].caliper = enabled;
+                        ui.close();
+                    }
                 }
             }
             if ui
@@ -8642,6 +8932,7 @@ impl Measurements {
                 .entry(note.series)
                 .or_default()
                 .push(Annotation {
+                    caliper: false,
                     slice: note.slice,
                     mark: Mark::Text(note.point, value.clone()),
                     label: value,
@@ -8876,13 +9167,23 @@ impl Measurements {
     ) {
         let selected=self.selected(series,slice);
         if let Some(notes) = self.annotations.get_mut(series) {
-            for (index, note) in notes
-                .iter_mut()
-                .enumerate()
-                .filter(|(_, note)| note.slice == slice)
-            {
-                let active=selected==Some(index);
-                let anchor = measure::paint(painter, view, &note.mark, if active { Color32::GOLD } else {ACCENT});
+            for (index, note) in notes.iter_mut().enumerate() {
+                if !self.editor.visible(series, note, slice) {
+                    continue;
+                }
+                let active = selected == Some(index);
+                let anchor = measure::paint(
+                    painter,
+                    view,
+                    &note.mark,
+                    if active {
+                        Color32::GOLD
+                    } else if note.caliper {
+                        Color32::LIGHT_GREEN
+                    } else {
+                        ACCENT
+                    },
+                );
                 if active {
                     for p in note.mark.points() {
                         painter.circle_filled(view.to_screen(p),4.0,Color32::GOLD);
@@ -8895,7 +9196,11 @@ impl Measurements {
                     painter,
                     pane.with((series, index)),
                     anchor,
-                    &note.label,
+                    &if note.caliper {
+                        format!("Caliper · {}", note.label)
+                    } else {
+                        note.label.clone()
+                    },
                     &mut note.label_offset,
                     ACCENT,
                 ) && let Some(ui) = ui
@@ -10887,6 +11192,7 @@ mod tests {
 
     fn test_series(study: &str, title: &str) -> Arc<Series> {
         Arc::new(Series {
+            incomplete: false,
             title: title.to_owned(),
             study: study.to_owned(),
             study_id: None,
@@ -10923,6 +11229,108 @@ mod tests {
         })
     }
 
+    #[test]
+    fn beta_caliper_uses_physical_grid_and_keeps_anchor() {
+        let mut series = spatial_test_series();
+        let frames = &mut Arc::get_mut(&mut series).unwrap().frames;
+        for f in frames.iter_mut() {
+            f.spacing = Some([0.5, 2.0]);
+            f.geometry.as_mut().unwrap().spacing = [0.5, 2.0];
+        }
+        frames[2].geometry.as_mut().unwrap().origin.x = 1.;
+        frames[3].geometry.as_mut().unwrap().row = Vec3::Z;
+        let key = &series.key;
+        let mut m = Measurements::default();
+        m.editor
+            .sources
+            .insert(key.clone(), Arc::downgrade(&series));
+        let mut n = Annotation::new(
+            Slice::Source(0),
+            Mark::Length(Pos2::ZERO, pos2(1., 0.)),
+            &measure::Image::Source(&series.frames[0], None),
+        )
+        .unwrap();
+        assert!(n.label.starts_with("4.00"));
+        assert!(!m.editor.visible(key, &n, Slice::Source(1)));
+        n.caliper = true;
+        assert!(m.editor.visible(key, &n, Slice::Source(1)));
+        assert!(!m.editor.visible(key, &n, Slice::Source(2)));
+        assert!(!m.editor.visible(key, &n, Slice::Source(3)));
+        m.annotations.insert(key.clone(), vec![n.clone()]);
+        m.delete_mark(key, Slice::Source(1), 0);
+        m.undo_edit(key, Slice::Source(1));
+        assert_eq!(m.annotations[key][0].slice, Slice::Source(0));
+        n.slice = Slice::Mpr(Plane::Axial, 1);
+        assert!(m.editor.visible(key, &n, Slice::Mpr(Plane::Axial, 4)));
+        assert!(!m.editor.visible(key, &n, Slice::Mpr(Plane::Sagittal, 4)));
+    }
+
+    #[test]
+    fn beta_rapid_drop_keeps_last_generation_and_mode() {
+        let ctx = Context::default();
+        for layout in [Layout::Mpr, Layout::Combined, Layout::Volume] {
+            let mut viewer = Viewer::new(
+                &eframe::CreationContext::_new_kittest(ctx.clone()),
+                Vec::new(),
+            );
+            viewer.present_primary(&ctx, spatial_test_series(), false, false);
+            viewer.layout = layout;
+            for uid in ["B", "C", "D"] {
+                let mut next = spatial_test_series();
+                Arc::get_mut(&mut next).unwrap().key.series = uid.into();
+                viewer.recent.visit(next.clone());
+                viewer.drop_reconstruction(&ctx, next.key.clone());
+                assert_eq!(viewer.layout, layout);
+            }
+            let start = Instant::now();
+            while viewer.volume_pending.is_some() && start.elapsed() < Duration::from_secs(5) {
+                std::thread::sleep(Duration::from_millis(10));
+                viewer.pump(&ctx);
+            }
+            assert!(viewer.volume.is_some(), "{:?}", viewer.volume_error);
+            assert_eq!(viewer.primary.as_ref().unwrap().key.series, "D");
+            assert_eq!(viewer.layout, layout);
+            viewer
+                .partial_series
+                .insert(viewer.primary.as_ref().unwrap().key.clone());
+            viewer.drop_reconstruction(&ctx, viewer.primary.as_ref().unwrap().key.clone());
+            assert!(viewer.status_error);
+        }
+    }
+
+    #[test]
+    fn beta_recent_preserves_open_pane_and_original() {
+        let ctx = Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Vec::new(),
+        );
+        let root = tempfile::tempdir().unwrap();
+        let original = root.path().join("original.dcm");
+        dicom::tests::ct(1, 0., 1, "1.2.3.50")
+            .write_to_file(&original)
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let copy = dir.path().join("copy.dcm");
+        std::fs::copy(&original, &copy).unwrap();
+        let cache =
+            Arc::new(CachedStudy::from_files(dir, vec![copy.clone()], "1.2.3.4.5").unwrap());
+        viewer.register_batch_study(&cache);
+        viewer
+            .pacs
+            .cache
+            .insert((0, cache.study_uid.clone(), None), cache);
+        viewer.present_primary(&ctx, spatial_test_series(), false, false);
+        viewer.pacs.busy = true;
+        viewer.forget_recent("1.2.3.4.5");
+        assert!(copy.exists());
+        viewer.pacs.busy = false;
+        viewer.forget_recent("1.2.3.4.5");
+        assert!(!copy.exists() && original.exists());
+        viewer.clear_recent();
+        assert!(viewer.primary.is_some() && viewer.recent.studies.is_empty());
+    }
+
     fn spatial_test_series() -> Arc<Series> {
         let mut series = test_series("Spatial phantom", "Axial");
         for (z, frame) in Arc::get_mut(&mut series)
@@ -10941,6 +11349,32 @@ mod tests {
             });
         }
         series
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn rc_materials_are_independent_of_quality_and_engine() {
+        use crate::volume_engine::quality::Preset as Q;
+        let ctx = Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()), Vec::new(),
+        );
+        viewer.calibrated_volume = true;
+        for preset in Preset::ALL.into_iter()
+            .chain([Preset::HighestDensity, Preset::CtBone])
+            .chain(crate::lut::Tissue::ALL.map(Preset::Experimental))
+        {
+            viewer.select_preset(preset);
+            let expected = viewer.projection().transfer;
+            assert_eq!(expected.preset, preset);
+            for engine in [EngineVersion::Re1, EngineVersion::Re2] {
+                viewer.set_engine_version(engine, |_| Ok(()));
+                for q in [Q::Auto, Q::Fast, Q::Balanced, Q::High, Q::Ultra, Q::Custom] {
+                    viewer.render_quality.select_preset(q);
+                    assert!(viewer.projection().transfer == expected);
+                }
+            }
+        }
     }
 
     #[cfg(not(target_os = "android"))]
@@ -11054,6 +11488,12 @@ mod tests {
 
     #[test]
     fn edit_mpr_wall_without_moving_crosshair() {
+        for projected in [false,true] {
+            edit_mpr_case(projected);
+        }
+    }
+
+    fn edit_mpr_case(projected:bool) {
         let ctx=Context::default();
         let mut v=Viewer::new(&eframe::CreationContext::_new_kittest(ctx.clone()),vec![]);
         let s=spatial_test_series();
@@ -11069,7 +11509,12 @@ mod tests {
         v.mpr[0].publish(&ctx,plane,req,volume.slice(plane,cross,v.source.window,false,512,(0.,v.slab)));
         let start=pos2(0.20,0.30);
         let finish=pos2(0.65,0.30);
-        let n=Annotation::new(req.key.slice,Mark::Length(start,finish),&measure::Image::Mpr(&volume,plane,cross.z,0.)).unwrap();
+        let mut n=Annotation::new(req.key.slice,Mark::Length(start,finish),&measure::Image::Mpr(&volume,plane,cross.z,0.)).unwrap();
+        if projected {
+            n.slice=Slice::Mpr(plane,if req.key.slice==Slice::Mpr(plane,1) {2} else {1});
+            n.caliper=true;
+        }
+        let anchor=n.slice;
         v.measurements.annotations.insert(s.key.clone(),vec![n]);
         let draw=|v:&mut Viewer,t,events| {
             let _=ctx.run(RawInput{screen_rect:Some(Rect::from_min_size(Pos2::ZERO,vec2(620.,560.))),time:Some(t),events,..Default::default()},|ctx|{
@@ -11085,6 +11530,8 @@ mod tests {
         draw(&mut v,1.3,vec![button(end,false)]);
         assert_eq!(v.cross,cross);
         let a=&v.measurements.annotations[&s.key][0];
+        assert_eq!(a.caliper,projected);
+        assert_eq!(a.slice,anchor);
         assert!(matches!(a.mark, Mark::Length(x,y) if x.distance(start+vec2(0.05,0.10))<0.0001 && y.distance(finish+vec2(0.05,0.10))<0.0001));
         v.measurements.undo_edit(&s.key,req.key.slice);
         assert_eq!(v.measurements.annotations[&s.key][0].mark,Mark::Length(start,finish));
@@ -11518,6 +11965,10 @@ mod tests {
                                 .strip_prefix("/studies/")
                                 .unwrap()
                                 .to_owned();
+                            if uid.contains("/series?") {
+                                write!(stream,"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                                continue;
+                            }
                             return (uid, stream);
                         }
                         Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
@@ -11556,9 +12007,11 @@ mod tests {
             let second = accept();
             respond(first);
             respond(second);
-            let final_request = accept();
             wait_for_first.recv_timeout(Duration::from_secs(8)).unwrap();
-            respond(final_request);
+            // The unavailable study has two bounded retries.
+            for _ in 0..3 {
+                respond(accept());
+            }
         });
         let ctx = Context::default();
         let mut viewer = Viewer::new(

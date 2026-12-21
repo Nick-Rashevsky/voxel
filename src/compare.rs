@@ -1165,6 +1165,7 @@ mod tests {
             })
             .collect();
         Series {
+            incomplete: false,
             title: String::new(),
             study: String::new(),
             study_id: None,

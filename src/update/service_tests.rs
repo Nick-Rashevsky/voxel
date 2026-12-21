@@ -63,10 +63,19 @@ fn mock(responses: Vec<Vec<u8>>) -> (String, thread::JoinHandle<Vec<String>>) {
 
 #[test]
 fn rc1_to_rc2_loopback_and_offline() {
+    check_upgrade(RC1, RC2, true);
+}
+
+#[test]
+fn stable_100_to_110() {
+    check_upgrade("1.0.0", "1.1.0", false);
+}
+
+fn check_upgrade(current: &str, next: &str, prerelease: bool) {
     let (pair, public) = signer();
-    let bytes = manifest().to_string().into_bytes();
+    let bytes = manifest().to_string().replace(RC2, next).into_bytes();
     let sig = pair.sign(&bytes);
-    let list = json!([{"tag_name":"v1.0.0-rc.2","draft":false,"prerelease":true}]);
+    let list = json!([{"tag_name":format!("v{next}"),"draft":false,"prerelease":prerelease}]);
     let (url, task) = mock(vec![
         list.to_string().into_bytes(),
         bytes,
@@ -78,24 +87,24 @@ fn rc1_to_rc2_loopback_and_offline() {
         .timeout(Duration::from_secs(5))
         .build()
         .unwrap();
-    let offer = discover(&http, &url, &url, &public, &version(RC1))
+    let offer = discover(&http, &url, &url, &public, &version(current))
         .unwrap()
         .unwrap();
-    assert_eq!(offer.version, version(RC2));
+    assert_eq!(offer.version, version(next));
     let mut buffer = vec![];
     let p = Progress::default();
     fetch(&http, &url, &offer, &p, &mut buffer).unwrap();
     assert_eq!(buffer, BODY);
     assert_eq!(p.bytes.load(Ordering::Relaxed), BODY.len() as u64);
     let requests = task.join().unwrap();
-    assert!(requests[1].starts_with("GET /download/v1.0.0-rc.2/manifest.json "));
+    assert!(requests[1].starts_with(&format!("GET /download/v{next}/manifest.json ")));
     assert!(requests[3].contains(&offer.asset.name));
     assert!(
         requests
             .iter()
             .all(|r| !r.to_lowercase().contains("authorization:"))
     );
-    assert!(discover(&http, &url, &url, &public, &version(RC1)).is_err());
+    assert!(discover(&http, &url, &url, &public, &version(current)).is_err());
     assert!(client().unwrap().get(&url).send().is_err());
 }
 

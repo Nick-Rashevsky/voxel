@@ -25,3 +25,6 @@ RUST_NOTICES to $(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html
 and LLVM_NOTICES to $LLVM_MINGW/LICENSE.TXT and run python3 tools/third_party.py
 on Debian with the common license texts installed. Review the diff before building.
 Check [release instructions](../docs/RELEASE.md) before distribution.
+
+## 1.1.0 release candidate
+The RC launchers under packaging/rc redirect desktop settings and cache to RC-profile next to the executable. Extract into a writable test directory. Running the binary directly uses the normal stable profile. For Arch, export VOXEL_UNIVERSAL_SHA256 from the verified frozen Universal archive before using makepkg. Never substitute a candidate archive. [Unsigned macOS test instructions](../docs/MACOS_UNSIGNED_RU.md).

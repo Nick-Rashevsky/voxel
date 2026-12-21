@@ -1,3 +1,5 @@
+mod retrieve;
+mod wado;
 use crate::dicom::{self, IndexedSeries, Library, PatientInfo, patient_name, readable_date};
 use crate::dimse;
 use crate::i18n::{config_directory, localized_format, tr};
@@ -101,6 +103,7 @@ pub struct RemoteSeries {
 }
 
 pub struct CachedStudy {
+    pub ready: BTreeSet<String>,
     directory: std::sync::Arc<tempfile::TempDir>,
     pub series: Vec<IndexedSeries>,
     pub raw_paths: Vec<PathBuf>,
@@ -112,8 +115,17 @@ pub struct CachedStudy {
 }
 
 impl CachedStudy {
+    #[cfg(test)]
     pub(crate) fn from_files(
         directory: tempfile::TempDir,
+        paths: Vec<PathBuf>,
+        study: &str,
+    ) -> Result<Self> {
+        Self::shared(std::sync::Arc::new(directory), paths, study)
+    }
+
+    fn shared(
+        directory: std::sync::Arc<tempfile::TempDir>,
         paths: Vec<PathBuf>,
         study: &str,
     ) -> Result<Self> {
@@ -134,7 +146,8 @@ impl CachedStudy {
             )
         });
         Ok(Self {
-            directory: std::sync::Arc::new(directory),
+            directory,
+            ready: Default::default(),
             series,
             raw_paths: paths,
             study_uid: study.to_owned(),
@@ -147,6 +160,11 @@ impl CachedStudy {
 
     pub fn load(&self, key: Option<&SeriesKey>) -> Result<Library> {
         if let Some(key) = key {
+            ensure!(
+                self.complete || self.ready.contains(&key.series),
+                "{}",
+                tr("Серия загружена не полностью", "Incomplete series")
+            );
             let entry = self
                 .series
                 .iter()
@@ -159,6 +177,9 @@ impl CachedStudy {
         }
         let mut last_error = None;
         for entry in &self.series {
+            if !self.complete && !self.ready.contains(&entry.key.series) {
+                continue;
+            }
             match dicom::import_cached(entry, &self.directory) {
                 Ok(library) => return Ok(library),
                 Err(error) => {
@@ -414,7 +435,7 @@ impl Connection {
         );
         let builder = Client::builder()
             .redirect(Policy::none())
-            .connect_timeout(Duration::from_secs(8))
+            .connect_timeout(Duration::from_secs(30))
             .timeout(None);
         let loopback = match base.host() {
             Some(url::Host::Domain(host)) => host.eq_ignore_ascii_case("localhost"),
@@ -579,165 +600,13 @@ impl Connection {
         Ok(found.into_values().collect())
     }
 
-    pub fn cache_study(
-        &self,
-        study: &str,
-        series: Option<&str>,
-        expected: Option<u64>,
-        allow_partial: bool,
-        session_cache: &Path,
-        log: &PacsLog,
-        progress: &DownloadProgress,
-    ) -> Result<CachedStudy> {
-        let operation = match self.transport {
-            Transport::Dimse => self.dimse.retrieval.label(),
-            Transport::Web => "WADO-RS",
-        };
-        log.run(operation, |trace| {
-            let directory = trace
-                .check(
-                    "create_study_cache",
-                    tempfile::Builder::new()
-                        .prefix("voxel-pacs-")
-                        .tempdir_in(session_cache),
-                )
-                .context(tr(
-                    "Не удалось создать временный кэш PACS",
-                    "Could not create the temporary PACS cache",
-                ))?;
-            let (paths, complete, series_expected) = match self.transport {
-                Transport::Dimse => {
-                    let (paths, complete) = self.dimse.retrieve(
-                        study,
-                        series,
-                        allow_partial,
-                        directory.path(),
-                        trace,
-                        progress,
-                    )?;
-                    (paths, complete, BTreeMap::new())
-                }
-                Transport::Web => {
-                    self.web_retrieve(study, series, directory.path(), trace, progress)?
-                }
-            };
-            if !complete {
-                ensure!(
-                    allow_partial,
-                    "{}",
-                    tr(
-                        "PACS вернул только часть исследования",
-                        "PACS returned only part of the study"
-                    )
-                );
-                trace.event(
-                    "partial_retrieval",
-                    format_args!("received_objects={}", paths.len()),
-                );
-            }
-            progress.finish();
-            trace.event(
-                "retrieve_complete",
-                format_args!("received_objects={}", paths.len()),
-            );
-            let mut cached = trace.check(
-                "index_cached_study",
-                CachedStudy::from_files(directory, paths, study),
-            )?;
-            ensure!(
-                series.is_none_or(|uid| cached.series.iter().all(|entry| entry.key.series == uid)),
-                "PACS returned a different series"
-            );
-            cached.requested_series = series.map(str::to_owned);
-            cached.expected = expected;
-            cached.series_expected = series_expected;
-            cached.complete =
-                complete && expected.is_none_or(|count| cached.raw_paths.len() as u64 >= count);
-            trace.event(
-                "cache_ready",
-                format_args!("series={}", cached.series.len()),
-            );
-            Ok(cached)
-        })
-    }
-
-    fn web_retrieve(
-        &self,
-        study: &str,
-        requested: Option<&str>,
-        directory: &Path,
-        trace: &Trace<'_>,
-        progress: &DownloadProgress,
-    ) -> Result<(Vec<PathBuf>, bool, BTreeMap<String, u64>)> {
-        const ACCEPT_DICOM: &str =
-            "multipart/related; type=\"application/dicom\"; transfer-syntax=*, application/dicom";
-        let session = trace.check("web_session", self.web_session())?;
-        let mut paths = Vec::new();
-        let mut part = || {
-            let path = directory.join(format!("{:06}.dcm", paths.len()));
-            let file = File::create_new(&path).context(tr(
-                "Не удалось записать объект в кэш",
-                "Could not write an instance to the cache",
-            ))?;
-            paths.push(path);
-            Ok(TransferWriter::part_writer(BufWriter::new(file), progress))
-        };
-        let mut complete = true;
-        let mut counts = BTreeMap::new();
-        let url = if let Some(series) = requested {
-            ensure!(valid_uid(series), "Invalid series UID");
-            session.url(&["studies", study, "series", series])?
-        } else {
-            session.url(&["studies", study])?
-        };
-        let response = session.send(url, ACCEPT_DICOM, trace)?;
-        if requested.is_none()
-            && matches!(
-                response.status(),
-                StatusCode::NOT_FOUND
-                    | StatusCode::METHOD_NOT_ALLOWED
-                    | StatusCode::NOT_IMPLEMENTED
-            )
-        {
-            drop(response);
-            trace.event("wado_series_fallback", format_args!(""));
-            for series in self.web_series(&session, study, trace)? {
-                if let Some(count) = series.count {
-                    counts.insert(series.uid.clone(), count);
-                }
-                let response = session.get(
-                    session.url(&["studies", study, "series", &series.uid])?,
-                    ACCEPT_DICOM,
-                    trace,
-                )?;
-                complete &= response.status() != StatusCode::PARTIAL_CONTENT;
-                trace.check("cache_http_response", cache_response(response, &mut part))?;
-            }
-        } else {
-            complete &= response.status() != StatusCode::PARTIAL_CONTENT;
-            trace.check(
-                "cache_http_response",
-                cache_response(require_success(response)?, &mut part),
-            )?;
-        }
-        Ok((paths, complete, counts))
-    }
 }
 
 fn cache_response<W: Write>(
-    response: Response,
+    response: impl Read,
+    media: mime::Mime,
     mut new_part: impl FnMut() -> Result<W>,
 ) -> Result<()> {
-    let media: mime::Mime = response
-        .headers()
-        .get(CONTENT_TYPE)
-        .context(tr(
-            "В ответе отсутствует Content-Type",
-            "The response has no Content-Type header",
-        ))?
-        .to_str()?
-        .parse()
-        .context(tr("Некорректный Content-Type", "Invalid Content-Type"))?;
     match media.essence_str() {
         "application/dicom" => {
             let mut out = new_part()?;

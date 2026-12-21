@@ -1,5 +1,10 @@
 # Voxel changelog
 
+## 1.1.0 — Clinical Workflow Update
+
+- [English](RELEASE_NOTES_EN.md) • PACS recovery and progressive retrieval, cache controls, Caliper, series drag and drop, shortcut table, grouped WBVR presets and Natural Bone.
+- [Русский](RELEASE_NOTES_RU.md) • Догрузка и прогрессивное получение PACS, очистка кэша, сквозные измерения, перенос серий, справочник, группы WBVR и Natural Bone.
+
 ## 1.0.0 — Desktop
 
 - Unified branding, About links, Windows setup and Linux Universal packaging. Signed update checks require an owner key. No changes to rendering or clinical algorithms.

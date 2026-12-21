@@ -172,7 +172,8 @@ impl Import {
                     txn.mark_remote(
                         &series,
                         expected,
-                        cache.complete && expected.is_none_or(|n| items.len() as u64 >= n),
+                        (cache.complete || cache.ready.contains(&series))
+                            && expected.is_none_or(|n| items.len() as u64 == n),
                     );
                 }
             }
@@ -211,7 +212,7 @@ impl<R: Read> Seek for Counted<'_, R> {
     }
 }
 
-fn validate(source: impl Read, progress: &Progress) -> Result<()> {
+pub(crate) fn validate(source: impl Read, progress: &Progress) -> Result<()> {
     let mut source = BufReader::new(source);
     if !source.fill_buf()?.starts_with(b"DICM") {
         source.read_exact(&mut [0; 128])?;
@@ -316,7 +317,31 @@ pub fn load(
         progress.items.fetch_add(1, Relaxed);
         progress.bytes.fetch_add(bytes, Relaxed);
     }
-    loader.finish()
+    let mut library = loader.finish()?;
+    for series in &mut library.series {
+        if let Some(status) = vault.index.series.get(&series.key.series)
+            && status.remote
+            && (!status.complete
+                || library.skipped > 0
+                || status.expected.is_some_and(|expected| {
+                    vault
+                        .index
+                        .instances
+                        .values()
+                        .filter(|item| {
+                            item.metadata.study == study
+                                && item.metadata.series == series.key.series
+                        })
+                        .count() as u64
+                        != expected
+                }))
+        {
+            Arc::get_mut(series)
+                .context("Shared Vault series")?
+                .incomplete = true;
+        }
+    }
+    Ok(library)
 }
 
 pub fn selected_import(source: Source, key: SeriesKey, whole: bool) -> Option<Import> {
@@ -509,6 +534,7 @@ mod tests {
         let session = Arc::new(Mutex::new(vault));
         let library = load(&session, "1.2.3", Some("1.2.3.1"), &Progress::default()).unwrap();
         assert_eq!(library.series[0].frames.len(), 1);
+        assert!(library.series[0].incomplete);
         let mut vault = session.lock().unwrap();
         let id = vault.index.instances.keys().next().unwrap().clone();
         let mut bytes = Vec::new();

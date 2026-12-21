@@ -2946,6 +2946,23 @@ fn check_experimental_path(state: &RenderState, renderer: &mut Renderer, view: &
     let diagnostics = renderer.desktop.controller.active().unwrap().ess_report();
     assert_eq!(diagnostics["active"], true);
     assert_eq!(ess_on, ess_off, "ESS must preserve the production sample lattice");
+    let saved = view.projection;
+    for profile in [Profile::Basic, Profile::Advanced] {
+        view.projection.profile = profile;
+        for tissue in [crate::lut::Tissue::General, crate::lut::Tissue::Myocardium] {
+            view.projection.transfer.preset = Preset::Experimental(tissue);
+            view.projection.transfer.window = crate::volume::Window::linear(40., 400.);
+            renderer.desktop.render_quality.ess = re2::ess::EssMode::Off;
+            renderer.rendered = None;
+            let reference = image(state, renderer, view);
+            assert!(reference.chunks_exact(4).any(|p| p[3] > 0));
+            renderer.desktop.render_quality.ess = re2::ess::EssMode::On;
+            renderer.rendered = None;
+            assert!(image(state, renderer, view) == reference, "ESS mismatch for {tissue:?}");
+        }
+    }
+    view.projection = saved;
+    renderer.rendered = None;
     assert_eq!(renderer.desktop.controller.counters().uploads, 1);
     renderer.desktop.render_quality.ess = re2::ess::EssMode::Automatic;
     if let Some(path) = std::env::var_os("VOXEL_RE2_TEST_READBACK") {
