@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://nick-rashevsky.github.io/voxel/sitemap.xml
