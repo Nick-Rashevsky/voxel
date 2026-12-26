@@ -133,6 +133,7 @@ fn main() -> eframe::Result {
         format_args!("startup={startup:?}"),
     );
     i18n::Language::load().activate();
+    let initialized = std::cell::Cell::new(false);
     let run = |renderer,
                paths,
                backends: Option<wgpu::Backends>,
@@ -166,7 +167,7 @@ fn main() -> eframe::Result {
             .with_min_inner_size([850.0, 540.0]);
         #[cfg(target_os = "linux")]
         let viewport = {
-            let viewport = viewport.with_app_id("org.voxeldicom.Viewer");
+            let viewport = viewport.with_app_id("org.voxeldicom.Viewer.Beta");
             let icon = include_bytes!("../platform/android/res/drawable-nodpi/voxel.png");
             match eframe::icon_data::from_png_bytes(icon) {
                 Ok(icon) => viewport.with_icon(icon),
@@ -179,12 +180,13 @@ fn main() -> eframe::Result {
             viewport,
             ..Default::default()
         };
+        let initialized = &initialized;
         eframe::run_native(
             &i18n::window_title(),
             options,
             Box::new(move |cc| {
                 #[cfg(not(target_os = "android"))]
-                let viewer = app::Viewer::new_desktop(cc, paths, startup, session);
+                let viewer = { initialized.set(true); app::Viewer::new_desktop(cc, paths, startup, session) };
                 #[cfg(target_os = "android")]
                 let viewer = app::Viewer::new(cc, paths);
                 Ok(Box::new(viewer))
@@ -203,14 +205,18 @@ fn main() -> eframe::Result {
             session.mode = "explicit_opengl";
             run(eframe::Renderer::Glow, paths, None, session)
         } else {
-            for api in session.attempts(Api::compiled()) {
+            let mut attempts = session.attempts(Api::compiled());
+            if !attempts.contains(&Api::Gl) { attempts.push(Api::Gl); }
+            let last = attempts.pop().unwrap();
+            let renderer = |api| if api == Api::Gl { eframe::Renderer::Glow } else { eframe::Renderer::Wgpu };
+            for api in attempts {
                 match run(
-                    eframe::Renderer::Wgpu,
+                    renderer(api),
                     paths.clone(),
                     Some(api.mask()),
                     session,
                 ) {
-                    Err(eframe::Error::Wgpu(error)) => {
+                    Err(error) if !initialized.get() => {
                         app_log::event("graphics.backend.init_failed", format_args!("api={api:?}"));
                         eprintln!("{api:?} initialization: {error}");
                         session.fallback = Some("backend_initialization_failed");
@@ -221,7 +227,7 @@ fn main() -> eframe::Result {
                     }
                 }
             }
-            run(eframe::Renderer::Glow, paths, None, session)
+            run(renderer(last), paths, Some(last.mask()), session)
         }
     };
     #[cfg(target_os = "android")]

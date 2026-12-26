@@ -174,6 +174,7 @@ impl Viewer {
                                 }
                             }
                         }
+                        row(ui, "I", tr("Инверсия монохромного изображения", "Invert monochrome image"));
                         row(ui, &binding(&UNDO_KEY), tr("Отменить", "Undo"));
                         row(
                             ui,

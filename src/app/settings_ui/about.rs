@@ -108,8 +108,10 @@ pub(super) fn show(ui: &mut Ui, viewer: &Viewer) {
             Some(concat!(env!("CARGO_PKG_REPOSITORY"), "/releases")),
         );
     });
-    #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
-    crate::update::about(ui);
+    ui.label(format!("{} · {}", viewer.graphics_active, viewer.graphics_gpu));
+    if viewer.graphics_session.fallback.is_some() {
+        ui.label(format!("{} · {}", tr("Резервный API, запрошен", "Fallback, requested"), viewer.graphics_session.requested.label()));
+    }
     ui.add_space(5.);
     if ui
         .button(tr("Копировать информацию о системе", "Copy system info"))
@@ -162,7 +164,7 @@ mod tests {
             ),
         ] {
             lang.activate();
-            assert_eq!(window_title(), format!("Voxel {VERSION}"));
+            assert_eq!(window_title(), "Voxel 1.1.1 Beta 1");
             assert_eq!(headline(), phrase);
             assert!(warning().contains(word));
             let info = system_info(EngineVersion::Re2, "private-host /tmp/record.dcm");

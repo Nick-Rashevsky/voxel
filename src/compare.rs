@@ -434,6 +434,7 @@ pub struct SliceView {
     pub frame: usize,
     pub window: Window,
     pub rotation: f32,
+    pub inverted: bool,
     pub transform: ImageTransform,
     pub thickness: f32,
     pub slab_volume: Option<Arc<Volume>>,
@@ -464,6 +465,7 @@ pub struct SlicePosition {
     frame: usize,
     window: Window,
     rotation: f32,
+    inverted: bool,
     transform: ImageTransform,
     thickness: f32,
 }
@@ -474,6 +476,7 @@ impl Default for SliceView {
             frame: 0,
             window: Window::linear(40.0, 120.0),
             rotation: 0.0,
+            inverted: false,
             transform: ImageTransform::default(),
             thickness: 0.0,
             slab_volume: None,
@@ -823,6 +826,7 @@ impl SliceView {
             frame: self.frame,
             window: self.window,
             rotation: self.rotation,
+            inverted: self.inverted,
             transform: self.transform,
             thickness: self.thickness,
         }
@@ -832,6 +836,7 @@ impl SliceView {
         self.set_frame(position.frame.min(frames - 1));
         self.window = position.window;
         self.rotation = position.rotation;
+        self.inverted = position.inverted;
         self.transform = position.transform;
         self.thickness = position.thickness;
         self.slab_volume = None;
