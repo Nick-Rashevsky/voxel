@@ -8311,7 +8311,8 @@ impl eframe::App for Viewer {
 
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.language.activate();
-        // Closed beta has no public update channel.
+        #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+        crate::update::frame(ctx);
         if let Some(delay) = self.touch_repaint {
             ctx.request_repaint_after(delay);
         }
@@ -10011,7 +10012,18 @@ fn radiograph(modality: &str) -> bool {
 }
 
 fn invert_button(ui: &mut Ui, inverted: &mut bool) {
-    if ui.selectable_label(*inverted, tr("Инверсия", "Invert"))
+    let colors = theme::chrome(ui.ctx());
+    let (fill, text) = if *inverted {
+        (colors.accent, colors.accent_foreground(colors.accent))
+    } else {
+        (colors.surface_alt, theme::readable_on(colors.text, colors.surface_alt))
+    };
+    let label = RichText::new(tr("Инверсия", "Invert")).color(text);
+    let button = Button::selectable(*inverted, label)
+        .frame_when_inactive(true)
+        .fill(fill)
+        .stroke(Stroke::new(1.0, if *inverted { text } else { colors.accent }));
+    if ui.add(button)
         .on_hover_text(tr("Негатив / Позитив только для этого изображения (I)",
                           "Negative / Positive in this pane only (I)")).clicked() {
         *inverted = !*inverted;
@@ -11598,6 +11610,38 @@ mod tests {
             panic!("safe mode wrote preferences")
         });
         assert_eq!(viewer.engine_version, EngineVersion::Re1);
+    }
+
+    #[test]
+    fn inversion_button_theme_and_size() {
+        let saved = Language::current();
+        let themes = theme::Manager::load();
+        for (id, dark) in [("voxel-dark", true), ("voxel-light", false)] {
+            let colors = themes.entry(id).unwrap().theme.palette();
+            assert_ne!(colors.accent, colors.surface_alt);
+            for language in [Language::Russian, Language::English] {
+                language.activate();
+                for width in [850., 1440.] {
+                    let ctx = Context::default();
+                    theme::apply(&ctx, colors, dark, false);
+                    let _ = ctx.run(RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO,vec2(width,600.))),
+                        ..Default::default()
+                    }, |ctx| {
+                        CentralPanel::default().show(ctx, |ui| {
+                            for state in [false, true] {
+                                let original = ui.selectable_label(state, tr("Инверсия","Invert")).rect.size();
+                                let mut value = state;
+                                let measured = ui.scope(|ui| invert_button(ui, &mut value));
+                                assert_eq!(measured.response.rect.size(),original);
+                                assert_eq!(value, state);
+                            }
+                        });
+                    });
+                }
+            }
+        }
+        saved.activate();
     }
 
     #[test]

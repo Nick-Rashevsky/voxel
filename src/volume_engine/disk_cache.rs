@@ -57,7 +57,7 @@ impl DiskSettings {
     pub fn parent(&self) -> Result<PathBuf> {
         if let Some(path) = &self.directory {
             ensure!(path.is_absolute(), "Cache directory must be absolute");
-            return Ok(path.join("voxel-render-cache-beta-1.1.1"));
+            return Ok(path.join("voxel-render-cache"));
         }
         #[cfg(windows)]
         let parent = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
@@ -71,8 +71,8 @@ impl DiskSettings {
         Ok(parent
             .filter(|p| p.is_absolute())
             .context("No application cache directory")?
-            .join("voxel-dicom-beta-1.1.1")
-            .join("voxel-render-cache-beta-1.1.1"))
+            .join("voxel-dicom")
+            .join("voxel-render-cache"))
     }
 }
 

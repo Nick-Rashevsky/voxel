@@ -66,7 +66,7 @@ pub fn config_directory() -> Option<PathBuf> {
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")));
-    Some(directory?.join("voxel-dicom-beta-1.1.1"))
+    Some(directory?.join("voxel-dicom"))
 }
 
 pub fn tr<'a>(ru: &'a str, en: &'a str) -> &'a str {
@@ -95,7 +95,7 @@ pub fn app_name() -> &'static str {
 }
 
 pub fn window_title() -> String {
-    format!("{APP_NAME} 1.1.1 Beta 1")
+    format!("{APP_NAME} {VERSION}")
 }
 
 macro_rules! localized_format {
