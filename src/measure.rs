@@ -604,7 +604,7 @@ pub fn distance(mark: &Mark, view: ImageView, pointer: Pos2) -> f32 {
 
 pub fn crop_outline(
     painter: &Painter,
-    bounds: Rect,
+    view: ImageView,
     plane: Plane,
     low: Vec3,
     high: Vec3,
@@ -613,17 +613,8 @@ pub fn crop_outline(
     let (u, v, _, reverse) = plane.axes();
     let top = if reverse { 1.0 - high[v] } else { low[v] };
     let bottom = if reverse { 1.0 - low[v] } else { high[v] };
-    let view = ImageView::from(bounds);
-    let rect = Rect::from_two_pos(
-        view.to_screen(pos2(low[u], top)),
-        view.to_screen(pos2(high[u], bottom)),
-    );
-    painter.rect_stroke(
-        rect,
-        0.0,
-        Stroke::new(1.0_f32, color),
-        epaint::StrokeKind::Inside,
-    );
+    let corners = [pos2(low[u], top), pos2(high[u], top), pos2(high[u], bottom), pos2(low[u], bottom)];
+    painter.add(Shape::closed_line(corners.map(|uv| view.to_screen(uv)).to_vec(), Stroke::new(1.0_f32, color)));
 }
 
 #[cfg(test)]

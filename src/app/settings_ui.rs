@@ -189,13 +189,6 @@ impl Viewer {
                                             retry = ui.button(tr("Повторить Advanced", "Retry Advanced")).clicked();
                                         }
                                         ui.separator();
-                                        basic_presets(ui, &mut quality);
-                                        if advanced {
-                                            ui.separator();
-                                            advanced_settings(ui, &mut quality, self.quality, self.smoothing);
-                                        }
-                                    }
-                                    Section::Performance => {
                                         ui.add_enabled_ui(self.startup == Startup::Normal, |ui| {
                                             ui.horizontal_wrapped(|ui| {
                                                 ui.label(tr("Графический API", "Graphics API"));
@@ -209,14 +202,21 @@ impl Viewer {
                                         ui.small(format!("{} {} · {} {}", tr("Запрошен", "Requested"),
                                             self.graphics_session.requested.label(), tr("Активен", "Active"), self.graphics_active));
                                         if api != self.graphics_session.saved {
-                                            ui.small(tr("Изменение графического API вступит в силу после перезапуска.",
-                                                "The graphics API change takes effect after restart."));
+                                            ui.small(tr("Для применения изменений требуется перезапуск Voxel",
+                                                "Restart Voxel to apply changes"));
                                         }
                                         if self.graphics_session.fallback.is_some() {
                                             ui.colored_label(colors.error, tr("Активен резервный графический API.",
                                                 "A fallback graphics API is active."));
                                         }
                                         ui.separator();
+                                        basic_presets(ui, &mut quality);
+                                        if advanced {
+                                            ui.separator();
+                                            advanced_settings(ui, &mut quality, self.quality, self.smoothing);
+                                        }
+                                    }
+                                    Section::Performance => {
                                         ui.horizontal_wrapped(|ui| {
                                             ui.checkbox(&mut quality.boost, "Voxel Dynamic Boost");
                                             if quality.boost {

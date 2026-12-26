@@ -110,6 +110,10 @@ pub(super) fn show(ui: &mut Ui, viewer: &Viewer) {
     });
     #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
     crate::update::about(ui);
+    ui.label(format!("{} · {}", viewer.graphics_active, viewer.graphics_gpu));
+    if viewer.graphics_session.fallback.is_some() {
+        ui.label(format!("{} · {}", tr("Резервный API, запрошен", "Fallback, requested"), viewer.graphics_session.requested.label()));
+    }
     ui.add_space(5.);
     if ui
         .button(tr("Копировать информацию о системе", "Copy system info"))

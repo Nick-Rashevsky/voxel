@@ -966,7 +966,7 @@ impl Loader {
                 )
                 .map(|[value]| value)
                 .filter(|value| value.is_finite() && *value > 0.0),
-                inverse: photo == "MONOCHROME1",
+                inverse: mono && (photo == "MONOCHROME1" || text(&object, Tag(0x2050, 0x0020)).as_deref() == Some("INVERSE")),
                 window,
                 hu,
                 padding,

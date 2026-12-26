@@ -78,3 +78,24 @@ openssl pkeyutl -sign -inkey /secure/owner.pem -rawin -in dist/manifest.json -ou
    повторно. Не перезаписывайте опубликованные версии. Для исправлений
    выпускайте новую версию. Без публичного доступа штатный клиент не сможет
    получить приватный релиз и не запрашивает токены.
+
+## 1.1.1 · Viewer Refinement Update
+
+Use Rust 1.96 and Cargo.lock. The corresponding source archive includes the exact GNU/NSIS,
+Linux and experimental platform recipes under BUILD-SOURCES. For the offline dependency
+check use the archive root and run
+
+```bash
+cargo metadata --offline --locked --format-version 1 --config 'source.crates-io.replace-with="vendored"' --config 'source.vendored.directory="vendor"' > /dev/null
+```
+
+Use the same config for offline builds. Desktop release targets x86_64-pc-windows-gnu and
+x86_64-unknown-linux-gnu use jpeg-ls and opt-level 2. Package all native Linux formats
+from the verified Universal payload. Experimental ARM64 builds use default features.
+Android targets API 35 with minSdk 26 and a separate test signature. macOS targets
+11.0+ with an ad hoc linker signature. Historical beta scripts are for fixtures and
+archival reference only. Never distribute beta settings, keys or SDKs.
+
+Sign manifest.json first. Include its raw 64-byte signature in RELEASE-SHA256SUMS.txt.
+Exclude that list and its own signature from the list. Sign and verify both detached
+signatures with the existing trusted key before publication.

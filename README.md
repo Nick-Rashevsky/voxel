@@ -2,7 +2,7 @@
 
 **Built by a physician. For physicians.**
 
-![Version](https://img.shields.io/badge/version-1.1.0-14b8a6)
+![Version](https://img.shields.io/badge/version-1.1.1-14b8a6)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4)
 ![Linux](https://img.shields.io/badge/Linux-x64-FCC624)
@@ -33,17 +33,11 @@ Built with Rust and GPU-accelerated rendering, Voxel combines responsive image n
 - **Updates** — cryptographically signed desktop update manifests.
 - **Privacy** — local-first architecture and offline viewing.
 
-## What's new in 1.1.0
+## What's new in 1.1.1
 
-### Clinical Workflow Update
-
-- Improved PACS retrieval and cache management.
-- Planar Caliper measurements.
-- Series drag and drop across visualization modes.
-- Integrated keyboard shortcut reference.
-- Natural Bone rendering.
-- Expanded CT tissue presets.
-- Experimental Android and macOS builds.
+- Windows and Linux try Vulkan first. Select Graphics API in rendering settings and restart. Windows can fall back to DirectX 12 and OpenGL, Linux to OpenGL. Check About for the active adapter. OpenGL has limited hardware 3D support.
+- Press **I** or use the context menu to invert a monochrome pane without changing stored values or window settings. For DX, CR, MG and DR the higher-contrast Invert button replaces the thickness control.
+- Rotate flat MPR and MPR+3D views independently. Measurements stay in patient coordinates. The 3D camera stays in place.
 
 [Full release notes and upgrade guide](RELEASE_NOTES_EN.md)
 
@@ -51,15 +45,15 @@ Built with Rust and GPU-accelerated rendering, Voxel combines responsive image n
 
 | Platform | Architecture | Distribution | Status |
 |---|---|---|---|
-| Windows 10/11 | x86-64 | Installer | Stable |
-| Linux Universal | x86-64 | TAR.ZST | Stable |
-| Debian / Ubuntu | x86-64 | DEB | Stable |
-| Fedora | x86-64 | RPM | Stable |
-| Arch Linux | x86-64 | PKG.TAR.ZST | Stable |
-| Android 8.0+ | ARM64 | APK | Experimental Beta |
-| macOS 11.0+ | Apple Silicon | ZIP | Experimental Beta |
+| Windows 10/11 | x86-64 | [Installer](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/Voxel-1.1.1-windows-x64-setup.exe) | Stable |
+| Linux Universal | x86-64 | [TAR.ZST](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/Voxel-1.1.1-linux-x64.tar.zst) | Stable |
+| Debian / Ubuntu | x86-64 | [DEB](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/voxel_1.1.1-1_amd64.deb) | Stable |
+| Fedora | x86-64 | [RPM](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/voxel-1.1.1-1.x86_64.rpm) | Stable |
+| Arch Linux | x86-64 | [PKG.TAR.ZST](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/voxel-1.1.1-1-x86_64.pkg.tar.zst) | Stable |
+| Android 8.0+ | ARM64 | [APK](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/Voxel-1.1.1-Android-Beta1-arm64-v8a.apk) | Experimental Beta |
+| macOS 11.0+ | Apple Silicon | [ZIP](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/Voxel-1.1.1-macOS-Beta1-arm64.zip) | Experimental Beta |
 
-**[Download Voxel 1.1.0](https://github.com/Nick-Rashevsky/voxel/releases/tag/v1.1.0)**
+**[Download Voxel 1.1.1](https://github.com/Nick-Rashevsky/voxel/releases/tag/v1.1.1)**
 
 Android and macOS builds have not completed physical-device acceptance testing. The macOS application is not notarized. See the release documentation before installation.
 

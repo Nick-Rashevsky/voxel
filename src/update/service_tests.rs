@@ -69,6 +69,7 @@ fn rc1_to_rc2_loopback_and_offline() {
 #[test]
 fn stable_100_to_110() {
     check_upgrade("1.0.0", "1.1.0", false);
+    check_upgrade("1.1.0", "1.1.1", false);
 }
 
 fn check_upgrade(current: &str, next: &str, prerelease: bool) {

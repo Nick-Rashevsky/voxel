@@ -2,7 +2,7 @@
 
 **Создан врачом. Для врачей.**
 
-![Version](https://img.shields.io/badge/version-1.1.0-14b8a6)
+![Version](https://img.shields.io/badge/version-1.1.1-14b8a6)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4)
 ![Linux](https://img.shields.io/badge/Linux-x64-FCC624)
@@ -33,17 +33,11 @@ Voxel — бесплатный кроссплатформенный DICOM-про
 - **Обновления** — криптографически подписанные манифесты настольных обновлений.
 - **Конфиденциальность** — локальная обработка данных и возможность просмотра без интернета.
 
-## Что нового в 1.1.0
+## Что нового в 1.1.1
 
-### Clinical Workflow Update
-
-- Улучшенная загрузка исследований из PACS и управление кэшем.
-- Сквозные плоскостные измерения (Caliper).
-- Перенос серий во всех режимах визуализации.
-- Встроенная справка по горячим клавишам.
-- Natural Bone — естественная цветовая палитра костных структур.
-- Расширенный набор тканевых пресетов КТ.
-- Экспериментальные сборки Android и macOS.
+- В Windows и Linux первым запускается Vulkan. Выберите графический API в настройках рендеринга и перезапустите приложение. Резервные варианты для Windows — DirectX 12 и OpenGL, для Linux — OpenGL. Фактический адаптер указан в «О программе». В OpenGL ограничено аппаратное 3D.
+- Клавиша **I** и контекстное меню меняют полярность монохромной области без изменения исходных значений и WW/WL. Для DX, CR, MG и DR на месте толщины среза появилась контрастная кнопка «Инверсия».
+- Плоские области MPR и MPR+3D вращаются независимо. Измерения сохраняют координаты пациента. Камера 3D остаётся на месте.
 
 [Полный список изменений и руководство по обновлению](RELEASE_NOTES_RU.md)
 
@@ -51,15 +45,15 @@ Voxel — бесплатный кроссплатформенный DICOM-про
 
 | Платформа | Архитектура | Дистрибутив | Статус |
 |---|---|---|---|
-| Windows 10/11 | x86-64 | Установщик | Stable |
-| Linux Universal | x86-64 | TAR.ZST | Stable |
-| Debian / Ubuntu | x86-64 | DEB | Stable |
-| Fedora | x86-64 | RPM | Stable |
-| Arch Linux | x86-64 | PKG.TAR.ZST | Stable |
-| Android 8.0+ | ARM64 | APK | Experimental Beta |
-| macOS 11.0+ | Apple Silicon | ZIP | Experimental Beta |
+| Windows 10/11 | x86-64 | [Установщик](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/Voxel-1.1.1-windows-x64-setup.exe) | Stable |
+| Linux Universal | x86-64 | [TAR.ZST](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/Voxel-1.1.1-linux-x64.tar.zst) | Stable |
+| Debian / Ubuntu | x86-64 | [DEB](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/voxel_1.1.1-1_amd64.deb) | Stable |
+| Fedora | x86-64 | [RPM](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/voxel-1.1.1-1.x86_64.rpm) | Stable |
+| Arch Linux | x86-64 | [PKG.TAR.ZST](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/voxel-1.1.1-1-x86_64.pkg.tar.zst) | Stable |
+| Android 8.0+ | ARM64 | [APK](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/Voxel-1.1.1-Android-Beta1-arm64-v8a.apk) | Experimental Beta |
+| macOS 11.0+ | Apple Silicon | [ZIP](https://github.com/Nick-Rashevsky/voxel/releases/download/v1.1.1/Voxel-1.1.1-macOS-Beta1-arm64.zip) | Experimental Beta |
 
-**[Скачать Voxel 1.1.0](https://github.com/Nick-Rashevsky/voxel/releases/tag/v1.1.0)**
+**[Скачать Voxel 1.1.1](https://github.com/Nick-Rashevsky/voxel/releases/tag/v1.1.1)**
 
 Экспериментальные сборки Android и macOS пока не прошли приёмочное тестирование на физических устройствах. Приложение для macOS не имеет нотариального заверения Apple. Перед установкой ознакомьтесь с документацией релиза.
 

@@ -127,6 +127,7 @@ struct MprKey {
     slab: Slab,
     moving: bool,
     overlay: u64,
+    inverted: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -564,6 +565,8 @@ struct ReconstructionPosition {
     slab: Slab,
     projection_depth: f32,
     mpr_transform: [ImageTransform; 3],
+    mpr_rotation: [f32; 3],
+    mpr_inverted: [bool; 3],
     mpr_planes: [Plane; 3],
     oblique_enabled: bool,
     oblique: ObliquePlanes,
@@ -879,6 +882,8 @@ pub struct Viewer {
     calibrated_volume: bool,
     layout: Layout,
     mpr_transform: [ImageTransform; 3],
+    mpr_rotation: [f32; 3],
+    mpr_inverted: [bool; 3],
     mpr_planes: [Plane; 3],
     mpr_slider: Option<Id>,
     plane_drag_steps: i32,
@@ -911,6 +916,8 @@ pub struct Viewer {
     graphics_preference: Api,
     #[cfg(not(target_os = "android"))]
     graphics_active: &'static str,
+    #[cfg(not(target_os = "android"))]
+    graphics_gpu: String,
     #[cfg(target_os = "android")]
     render_device: crate::volume_engine::settings::RenderDevice,
     #[cfg(target_os = "android")]
@@ -1071,6 +1078,8 @@ impl Viewer {
             calibrated_volume: false,
             layout: Layout::Source,
             mpr_transform: Default::default(),
+            mpr_rotation: [0.; 3],
+            mpr_inverted: [false; 3],
             mpr_planes: Plane::ALL,
             mpr_slider: None,
             plane_drag_steps: 0,
@@ -1101,6 +1110,13 @@ impl Viewer {
             graphics_session,
             #[cfg(not(target_os = "android"))]
             graphics_preference: graphics_session.saved,
+            #[cfg(not(target_os = "android"))]
+            graphics_gpu: cc.wgpu_render_state.as_ref().map(|state| state.adapter.get_info().name)
+                .or_else(|| cc.gl.as_ref().map(|gl| {
+                    use eframe::glow::HasContext;
+                    // CreationContext holds the current GL context on this thread.
+                    unsafe { gl.get_parameter_string(eframe::glow::RENDERER) }
+                })).unwrap_or_else(|| "CPU".into()),
             #[cfg(not(target_os = "android"))]
             graphics_active: cc.wgpu_render_state.as_ref().map_or_else(
                 || if cc.gl.is_some() { "OpenGL" } else { "CPU" },
@@ -1772,6 +1788,8 @@ impl Viewer {
                 slab: self.slab,
                 projection_depth: self.projection_depth,
                 mpr_transform: self.mpr_transform,
+                mpr_rotation: self.mpr_rotation,
+                mpr_inverted: self.mpr_inverted,
                 mpr_planes: self.mpr_planes,
                 oblique_enabled: self.oblique_enabled,
                 oblique: self.oblique,
@@ -1855,6 +1873,8 @@ impl Viewer {
         self.camera = Camera::default();
         self.style = RenderStyle::Vr;
         self.mpr_transform = Default::default();
+        self.mpr_rotation = [0.; 3];
+        self.mpr_inverted = [false; 3];
         self.mpr_planes = Plane::ALL;
         self.oblique_enabled = true;
         self.oblique.reset();
@@ -2928,6 +2948,8 @@ impl Viewer {
         self.slab = position.slab;
         self.projection_depth = position.projection_depth;
         self.mpr_transform = position.mpr_transform;
+        self.mpr_rotation = position.mpr_rotation;
+        self.mpr_inverted = position.mpr_inverted;
         self.mpr_planes = position.mpr_planes;
         self.oblique_enabled = position.oblique_enabled;
         self.oblique = position.oblique;
@@ -3523,6 +3545,27 @@ impl Viewer {
         }
     }
 
+    fn flat_index(&self) -> Option<usize> {
+        match self.layout {
+            Layout::Plane(plane) => Some(plane.index()),
+            Layout::Mpr | Layout::Combined if self.focused < 3 => Some(self.focused),
+            _ => None,
+        }
+    }
+
+    fn polarity(&mut self) -> Option<&mut bool> {
+        if let Some(i) = self.flat_index() {
+            return Some(&mut self.mpr_inverted[i]);
+        }
+        if self.layout != Layout::Source ||
+            !self.inspected_series()?.frames.get(self.inspected_view().frame)?.grayscale() {
+            return None;
+        }
+        let slot = self.grid_storage_slot(self.source_focus);
+        Some(if slot == 0 { &mut self.source.inverted }
+             else { &mut self.comparison[slot - 1].as_mut()?.view.inverted })
+    }
+
     fn thickness_popup(&mut self, ui: &mut Ui) {
         let Some(series) = self.inspected_series_handle().cloned() else {
             return;
@@ -3531,6 +3574,12 @@ impl Viewer {
         let Some(frame) = series.frames.get(view.frame) else {
             return;
         };
+        if radiograph(&series.modality) && frame.grayscale() {
+            if let Some(value) = self.polarity() {
+                invert_button(ui, value);
+            }
+            return;
+        }
         let supported = self.layout != Layout::Source
             || (series.frames.len() > 1 && frame.grayscale() && frame.geometry.is_some());
         let mut thickness = view.thickness;
@@ -4005,6 +4054,7 @@ impl Viewer {
             self.camera = Camera::default();
             self.source.transform = ImageTransform::default();
             self.mpr_transform = Default::default();
+            self.mpr_rotation = [0.; 3];
             if let Some(center) = self.volume.as_ref().map(|volume| volume.center()) {
                 self.set_cross(center);
             }
@@ -4420,7 +4470,10 @@ impl Viewer {
                 self.window_popup(ui);
             }
             if self.layout != Layout::Volume {
-                self.thickness_popup(ui);
+                // Keep the following tools aligned when the active modality changes.
+                ui.allocate_ui(vec2(96.0, ui.spacing().interact_size.y), |ui| {
+                    self.thickness_popup(ui);
+                });
             }
             if self.layout == Layout::Source && self.enlarged.is_none() {
                 let mut grid = self.grid;
@@ -4461,8 +4514,10 @@ impl Viewer {
                 }
                 ui.separator();
             }
-            if self.layout == Layout::Source {
-                self.rotation_menu(ui);
+            if self.layout == Layout::Source || self.layout.mpr() {
+                ui.add_enabled_ui(self.layout == Layout::Source || self.flat_index().is_some(), |ui| {
+                    self.rotation_menu(ui);
+                });
             }
         });
         #[cfg(not(target_os = "android"))]
@@ -4691,7 +4746,7 @@ impl Viewer {
                 let plane = self.mpr_plane(index)?;
                 let volume = self.volume.as_deref()?;
                 let field = self.in_oblique().then(|| self.oblique.field(volume, plane));
-                let request = self.mpr_request(volume, plane, field, false);
+                let request = self.mpr_request(volume, plane, field, false, index);
                 self.mpr[index]
                     .ready(request.key)
                     .then_some(request.key.slice)
@@ -4716,6 +4771,7 @@ impl Viewer {
             self.mpr_planes[index] = plane;
             self.mpr[index].frame = None;
             self.mpr_transform[index] = ImageTransform::default();
+            self.mpr_rotation[index] = 0.;
             self.focused = index;
             self.oblique_drag = None;
             self.measurements.cancel();
@@ -4741,6 +4797,7 @@ impl Viewer {
         plane: Plane,
         field: Option<ObliqueField>,
         scrubbing: bool,
+        index: usize,
     ) -> MprRequest {
         MprRequest {
             key: MprKey {
@@ -4751,6 +4808,7 @@ impl Viewer {
                 moving: (REDUCE_RESOLUTION_WHILE_SCROLLING && scrubbing)
                     || (field.is_some() && self.oblique_drag.is_some()),
                 overlay: self.segment_revision,
+                inverted: self.mpr_inverted[index],
             },
             cross: self.cross,
             field,
@@ -4806,7 +4864,7 @@ impl Viewer {
                     && (self.layout != Layout::Volume
                         || self.volume_window_available())
             }
-            Tool::RotateImage => self.layout == Layout::Source,
+            Tool::RotateImage => self.layout == Layout::Source || self.layout.mpr(),
             Tool::Length => self.layout != Layout::Volume || self.ruler_3d_available(),
             Tool::Hu => self.layout != Layout::Volume && self.slice_has_hu(),
             _ => self.layout != Layout::Volume,
@@ -4898,13 +4956,15 @@ impl Viewer {
         );
         Popup::menu(&response).show(|ui| {
             self.tool_button(ui, Tool::RotateImage);
-            let slot = self.inspected_slot();
-            let view = if slot == 0 {
-                &mut self.source
+            let slot = self.grid_storage_slot(self.inspected_slot());
+            let angle = if let Some(index) = self.flat_index() {
+                &mut self.mpr_rotation[index]
+            } else if slot == 0 {
+                &mut self.source.rotation
             } else {
-                &mut self.comparison[slot - 1].as_mut().unwrap().view
+                &mut self.comparison[slot - 1].as_mut().unwrap().view.rotation
             };
-            let mut degrees = view.rotation.to_degrees();
+            let mut degrees = angle.to_degrees();
             if ui
                 .add(
                     Slider::new(&mut degrees, -180.0..=180.0)
@@ -4913,7 +4973,7 @@ impl Viewer {
                 )
                 .changed()
             {
-                view.rotation = degrees.to_radians();
+                *angle = degrees.to_radians();
             }
             ui.horizontal(|ui| {
                 if ui
@@ -4921,7 +4981,7 @@ impl Viewer {
                     .on_hover_text(tr("На 90° влево", "Rotate 90° left"))
                     .clicked()
                 {
-                    view.rotation = centered_angle(view.rotation - std::f32::consts::FRAC_PI_2);
+                    *angle = centered_angle(*angle - std::f32::consts::FRAC_PI_2);
                     ui.close();
                 }
                 if ui
@@ -4929,11 +4989,11 @@ impl Viewer {
                     .on_hover_text(tr("На 90° вправо", "Rotate 90° right"))
                     .clicked()
                 {
-                    view.rotation = centered_angle(view.rotation + std::f32::consts::FRAC_PI_2);
+                    *angle = centered_angle(*angle + std::f32::consts::FRAC_PI_2);
                     ui.close();
                 }
                 if ui.button(tr("Сбросить", "Reset")).clicked() {
-                    view.rotation = 0.0;
+                    *angle = 0.0;
                     ui.close();
                 }
             });
@@ -5298,7 +5358,9 @@ impl Viewer {
         if following && decoded.is_some_and(|(index, _)| index != view.frame) {
             ui.ctx().request_repaint_after(Duration::from_millis(16));
         }
-        let overlay_revision = if slot == 0 { self.segment_revision } else { 0 };
+        // The low bit distinguishes opposite polarities in the preview cache.
+        let inverted = view.inverted && requested.grayscale();
+        let overlay_revision = (if slot == 0 { self.segment_revision } else { 0 } << 1) | u64::from(inverted);
         let mut limit = ui.input(|i| i.max_texture_side);
         #[cfg(target_os = "android")]
         let asynchronous = false;
@@ -5412,6 +5474,7 @@ impl Viewer {
                 display,
                 frame.window.unwrap_or(series.window),
                 frame.grayscale(),
+                &mut view.inverted,
                 action.opens_context_menu(),
                 touch_menu(&touched),
             )
@@ -5449,7 +5512,7 @@ impl Viewer {
                 if request.thickness == 0.0 && overlay.is_none() {
                     let size = preview_size(frame.dimensions, request.limit);
                     let pixels = cache.get(&series, request, size,
-                        || resize_preview(frame, request.window, request.limit));
+                        || resize_preview(frame, request.window, request.limit, inverted));
                     return (pixels, None);
                 }
                 let slab = if request.thickness > 0.0 && frame.geometry.is_some() {
@@ -5461,9 +5524,9 @@ impl Viewer {
                 let mut pixels = if let (Some(volume), Some(geometry)) = (&slab, frame.geometry) {
                     volume.native_slab(geometry, dimensions,
                         preview_size(dimensions, request.limit.min(768)),
-                        request.window, frame.inverse, request.thickness)
+                        request.window, frame.inverse ^ inverted, request.thickness)
                 } else {
-                    resize_preview(frame, request.window, request.limit)
+                    resize_preview(frame, request.window, request.limit, inverted)
                 };
                 if let (Some(overlay), Some(geometry)) = (overlay, frame.geometry) {
                     let [width, height] = pixels.size;
@@ -5491,11 +5554,11 @@ impl Viewer {
                     dimensions,
                     preview_size(dimensions, limit),
                     view.window,
-                    frame.inverse,
+                    frame.inverse ^ inverted,
                     thickness,
                 )
             } else {
-                resize_preview(frame, view.window, limit)
+                resize_preview(frame, view.window, limit, inverted)
             };
             if slot == 0
                 && let (Some(overlay), Some(geometry)) = (&self.segment_overlay, frame.geometry)
@@ -5699,7 +5762,7 @@ impl Viewer {
         if !self.show_cross || self.measurements.arrow.is_some() {
             return false;
         }
-        let display = ImageView::from(bounds);
+        let display = ImageView::new(bounds, self.mpr_rotation[index]);
         let (u, v, n, reverse) = plane.axes();
         let span = volume.high - volume.low;
         let uv = field.map_or_else(
@@ -5713,10 +5776,10 @@ impl Viewer {
         let pivot = display.to_screen(uv);
         let lines = field.map(|field| Self::oblique_lines(self.oblique, field, plane, bounds));
         let hit = |point: Pos2| {
-            if !clip.intersect(bounds).contains(point) {
+            if !clip.contains(point) || !display.contains(point) {
                 return None;
             }
-            let delta = point - pivot;
+            let delta = display.rotation.inverse() * (point - pivot);
             let radius = if touch { 23.0_f32 } else { 12.0_f32 };
             if delta.length_sq() <= radius.powi(2) {
                 Some(ObliqueDrag::Move)
@@ -5822,7 +5885,26 @@ impl Viewer {
         let (wheel, ctrl) = if editing {(0,false)} else {scroll(ui, &response)};
         let zooming = ctrl || action.tool == Tool::Zoom;
         let [width, height] = field.map_or([span[u], span[v]], |field| field.extent);
-        let base = image_area(canvas, (width / height.max(0.01)).clamp(0.02, 50.0), 1.0);
+        let base_for = |angle| {
+            let rect = content(canvas).shrink2(vec2(19., 12.));
+            Rect::from_center_size(rect.center(), fit_size(rect.size(), (width / height.max(0.01)).clamp(0.02, 50.), angle))
+        };
+        let base = base_for(self.mpr_rotation[index]);
+        let center = self.mpr_transform[index].bounds(base).center();
+        let mut rotate = |from: Pos2, to: Pos2| {
+            if let Some(delta) = turn(from - center, to - center) {
+                self.mpr_rotation[index] = centered_angle(self.mpr_rotation[index] + delta);
+            }
+        };
+        if action.dragged(&response, Tool::RotateImage) && let Some(point) = response.interact_pointer_pos() {
+            rotate(point - response.drag_delta(), point);
+        }
+        if touch_tool == Tool::RotateImage {
+            for event in &touched {
+                if let TouchGesture::Drag { from, to, .. } = *event { rotate(from, to); }
+            }
+        }
+        let base = base_for(self.mpr_rotation[index]);
         let gesture = navigation(&response, clip, action, if zooming { wheel } else { 0 });
         apply_navigation(&mut self.mpr_transform[index], base, gesture);
         let requested_slice = self.mpr_slice_id(&volume, plane, field);
@@ -5879,6 +5961,7 @@ impl Viewer {
             }
         }
         let bounds = self.mpr_transform[index].bounds(base);
+        let display = ImageView::new(bounds, self.mpr_rotation[index]);
         if field.is_some() {
             field = Some(self.oblique.field(&volume, plane));
         }
@@ -5944,7 +6027,7 @@ impl Viewer {
         if let Some(delta) = window_drag(&response, action, &touched, touch_tool) {
             self.set_window(dragged_window(self.source.window, delta));
         }
-        let request = self.mpr_request(&volume, plane, field, scrubbing);
+        let request = self.mpr_request(&volume, plane, field, scrubbing, index);
         let thickness = request.key.thickness;
         let measure_image = field.map_or_else(
             || measure::Image::Mpr(&volume, plane, self.cross[n], thickness),
@@ -5952,7 +6035,7 @@ impl Viewer {
         );
         let series = self.primary.as_ref().unwrap();
         let measure_key = series.key.clone();
-        let inverse = series.frames[0].inverse;
+        let native_inverse = series.frames[0].inverse;
         let (window, projection) = if self.mpr[index].ready(request.key) {
             self.measurements.slice_menu(
                 &response,
@@ -5960,11 +6043,12 @@ impl Viewer {
                 request.key.slice,
                 &measure_image,
                 clip,
-                bounds.into(),
+                display,
                 series.frames[self.source.frame]
                     .window
                     .unwrap_or(series.window),
                 true,
+                &mut self.mpr_inverted[index],
                 action.opens_context_menu(),
                 touch_menu(&touched),
             )
@@ -5974,7 +6058,8 @@ impl Viewer {
         if let Some(window) = window {
             self.set_window(window);
         }
-        let request = self.mpr_request(&volume, plane, field, scrubbing);
+        let request = self.mpr_request(&volume, plane, field, scrubbing, index);
+        let inverse = native_inverse ^ request.key.inverted;
         if self.mpr[index].start(request.key) {
             let volume = Arc::clone(&volume);
             let overlay = self.segment_overlay.clone();
@@ -6053,8 +6138,13 @@ impl Viewer {
         };
         let field = displayed_request.field;
         let [width, height] = field.map_or([span[u], span[v]], |field| field.extent);
-        let base = image_area(canvas, (width / height.max(0.01)).clamp(0.02, 50.0), 1.0);
+        let base_for = |angle| {
+            let rect = content(canvas).shrink2(vec2(19., 12.));
+            Rect::from_center_size(rect.center(), fit_size(rect.size(), (width / height.max(0.01)).clamp(0.02, 50.), angle))
+        };
+        let base = base_for(self.mpr_rotation[index]);
         let bounds = self.mpr_transform[index].bounds(base);
+        let display = ImageView::new(bounds, self.mpr_rotation[index]);
         let color = [ACCENT, BLUE, AMBER][index];
         let p = pane(
             ui,
@@ -6066,15 +6156,14 @@ impl Viewer {
         );
         let picture = p.with_clip_rect(clip);
         if let Some(frame) = displayed {
-            paint_image(&picture, bounds, &frame.texture);
+            paint_frame(&picture, display, &frame.texture);
         }
         if let Some(geometry) = field {
-            let display = ImageView::from(bounds);
-            let overlay = picture.with_clip_rect(bounds.intersect(clip));
+            let overlay = picture.clone();
             if self.show_cross {
-                let pivot = display.to_screen(geometry.uv(cross).into());
+                let pivot = ImageView::from(bounds).to_screen(geometry.uv(cross).into());
                 draw_oblique_lines(
-                    &overlay,
+                    &overlay, display,
                     pivot,
                     Self::oblique_lines(planes, geometry, plane, bounds),
                 );
@@ -6096,12 +6185,12 @@ impl Viewer {
                     bounds.left() + bounds.width() * (cross[u] - volume.low[u]) / span[u].max(0.01);
                 let f = (cross[v] - volume.low[v]) / span[v].max(0.01);
                 let y = bounds.top() + bounds.height() * if reverse { 1.0 - f } else { f };
-                crosshair(&picture, bounds, pos2(x, y), plane);
+                crosshair(&picture, display, pos2(x, y), plane);
             }
             if self.crop_open || self.crop != Crop::default() {
                 measure::crop_outline(
                     &picture,
-                    bounds,
+                    display,
                     plane,
                     self.crop.low,
                     self.crop.high,
@@ -6112,7 +6201,7 @@ impl Viewer {
         let lens = lens_at(
             &response,
             action.tool,
-            bounds.into(),
+            display,
             clip,
             touch_loupe(&touched, touch_tool),
         );
@@ -6126,7 +6215,7 @@ impl Viewer {
                 action,
                 clicks.points,
                 &picture,
-                bounds.into(),
+                display,
                 touch_tool,
                 &touched,
             );
@@ -6137,23 +6226,17 @@ impl Viewer {
                 Some(ui),
                 response.id,
                 &picture,
-                bounds.into(),
+                display,
             );
         }
         if let (Some(lens), Some(frame)) = (lens, displayed) {
             paint_loupe(&picture, lens, &frame.texture);
         }
-        let [left, right, top, bottom] = if let Some(geometry) = field {
-            [
-                -geometry.right,
-                geometry.right,
-                -geometry.down,
-                geometry.down,
-            ]
-            .map(orientation_label)
-        } else {
-            plane.markers().map(str::to_owned)
-        };
+        let (right_axis, down_axis) = field.map_or_else(|| {
+            let axes = [Vec3::X, Vec3::Y, Vec3::Z];
+            (axes[u], if reverse { -axes[v] } else { axes[v] })
+        }, |geometry| (geometry.right, geometry.down));
+        let [left, right, top, bottom] = plane_labels(right_axis, down_axis, self.mpr_rotation[index]);
         let label = FontId::monospace(11.0);
         let body = content(canvas);
         for (position, align, text) in [
@@ -8303,6 +8386,11 @@ impl eframe::App for Viewer {
         ctx.output_mut(|output| output.ime = None);
         if shortcuts_available && self.shortcuts_available(ctx) {
             if self.series().is_some() {
+                if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::I))
+                    && let Some(value) = self.polarity() {
+                    *value = !*value;
+                    ctx.request_repaint();
+                }
                 if self.can_link() && link_shortcut(ctx) {
                     self.toggle_link();
                     ctx.request_repaint();
@@ -8760,6 +8848,7 @@ impl Measurements {
         view: ImageView,
         original: Window,
         grayscale: bool,
+        inverted: &mut bool,
         open_menu: bool,
         touch_origin: Option<Pos2>,
     ) -> (Option<Window>, Option<Plane>) {
@@ -8793,6 +8882,7 @@ impl Measurements {
         let mut window = None;
         let mut projection = None;
         view_menu(response, touch_origin).show(|ui| {
+            if grayscale { invert_button(ui, inverted); }
             ui.strong(tr("Аннотации", "Annotations"));
             if let Some(origin) = origin {
                 let point = view.normalized(origin);
@@ -9909,6 +9999,38 @@ fn pill(ui: &mut Ui, text: &str, color: Color32, fill: Color32) {
         });
 }
 
+fn plane_labels(right: Vec3, down: Vec3, angle: f32) -> [String; 4] {
+    // Resolve the screen axes in the original LPS plane using the inverse rotation.
+    let (sn, cs) = angle.sin_cos();
+    let x = cs * right - sn * down;
+    let y = sn * right + cs * down;
+    [-x, x, -y, y].map(orientation_label)
+}
+
+fn radiograph(modality: &str) -> bool {
+    ["DX", "CR", "MG", "DR"].iter().any(|m| modality.trim().eq_ignore_ascii_case(m))
+}
+
+fn invert_button(ui: &mut Ui, inverted: &mut bool) {
+    let colors = theme::chrome(ui.ctx());
+    let (fill, text) = if *inverted {
+        (colors.accent, colors.accent_foreground(colors.accent))
+    } else {
+        (colors.surface_alt, theme::readable_on(colors.text, colors.surface_alt))
+    };
+    let label = RichText::new(tr("Инверсия", "Invert")).color(text);
+    let button = Button::selectable(*inverted, label)
+        .frame_when_inactive(true)
+        .fill(fill)
+        .stroke(Stroke::new(1.0, if *inverted { text } else { colors.accent }));
+    if ui.add(button)
+        .on_hover_text(tr("Негатив / Позитив только для этого изображения (I)",
+                          "Negative / Positive in this pane only (I)")).clicked() {
+        *inverted = !*inverted;
+        ui.ctx().request_repaint();
+    }
+}
+
 fn series_card_details(modality: &str, frames: usize, slot: Option<usize>) -> String {
     let mut details = localized_format!(
         "{modality} · {frames} кадр.",
@@ -10628,8 +10750,9 @@ fn paint_image(painter: &Painter, rect: Rect, texture: &TextureHandle) {
     );
 }
 
-fn draw_oblique_lines(painter: &Painter, pivot: Pos2, lines: [(Vec2, Color32); 2]) {
-    let clip = painter.clip_rect();
+fn draw_oblique_lines(painter: &Painter, display: ImageView, pivot: Pos2, lines: [(Vec2, Color32); 2]) {
+    let clip = display.rect;
+    let screen = |p: Pos2| clip.center() + display.rotation * (p - clip.center());
     if !clip.is_positive() {
         return;
     }
@@ -10652,12 +10775,12 @@ fn draw_oblique_lines(painter: &Painter, pivot: Pos2, lines: [(Vec2, Color32); 2
             }
         }
         if low < high && low.is_finite() && high.is_finite() {
-            painter.line_segment([pivot + direction * low, pivot + direction * high], stroke);
+            painter.line_segment([pivot + direction * low, pivot + direction * high].map(screen), stroke);
             if clip.contains(pivot) {
                 for distance in [low * 0.68, high * 0.68] {
                     if distance.abs() > 22.0 {
                         painter.circle(
-                            pivot + direction * distance,
+                            screen(pivot + direction * distance),
                             4.0,
                             CANVAS,
                             Stroke::new(1.5_f32, color),
@@ -10667,10 +10790,12 @@ fn draw_oblique_lines(painter: &Painter, pivot: Pos2, lines: [(Vec2, Color32); 2
             }
         }
     }
-    painter.circle(pivot, 5.0, CANVAS, Stroke::new(1.0_f32, TEXT));
+    painter.circle(screen(pivot), 5.0, CANVAS, Stroke::new(1.0_f32, TEXT));
 }
 
-fn crosshair(painter: &Painter, bounds: Rect, point: Pos2, plane: Plane) {
+fn crosshair(painter: &Painter, display: ImageView, point: Pos2, plane: Plane) {
+    let bounds = display.rect;
+    let screen = |p: Pos2| bounds.center() + display.rotation * (p - bounds.center());
     let [vertical, horizontal] = match plane {
         Plane::Axial => [AMBER, BLUE],
         Plane::Coronal => [AMBER, ACCENT],
@@ -10679,18 +10804,18 @@ fn crosshair(painter: &Painter, bounds: Rect, point: Pos2, plane: Plane) {
     let v = Stroke::new(0.8_f32, vertical.gamma_multiply(0.72));
     let h = Stroke::new(0.8_f32, horizontal.gamma_multiply(0.72));
     if point.y - 5.0 > bounds.top() {
-        painter.line_segment([pos2(point.x, bounds.top()), point - vec2(0.0, 5.0)], v);
+        painter.line_segment([pos2(point.x, bounds.top()), point - vec2(0.0, 5.0)].map(screen), v);
     }
     if point.y + 5.0 < bounds.bottom() {
-        painter.line_segment([point + vec2(0.0, 5.0), pos2(point.x, bounds.bottom())], v);
+        painter.line_segment([point + vec2(0.0, 5.0), pos2(point.x, bounds.bottom())].map(screen), v);
     }
     if point.x - 5.0 > bounds.left() {
-        painter.line_segment([pos2(bounds.left(), point.y), point - vec2(5.0, 0.0)], h);
+        painter.line_segment([pos2(bounds.left(), point.y), point - vec2(5.0, 0.0)].map(screen), h);
     }
     if point.x + 5.0 < bounds.right() {
-        painter.line_segment([point + vec2(5.0, 0.0), pos2(bounds.right(), point.y)], h);
+        painter.line_segment([point + vec2(5.0, 0.0), pos2(bounds.right(), point.y)].map(screen), h);
     }
-    painter.circle_stroke(point, 3.0, Stroke::new(1.0_f32, TEXT));
+    painter.circle_stroke(screen(point), 3.0, Stroke::new(1.0_f32, TEXT));
 }
 
 fn scroll(ui: &Ui, response: &Response) -> (i32, bool) {
@@ -10719,7 +10844,7 @@ fn preview_size([width, height]: [usize; 2], limit: usize) -> [usize; 2] {
     }
 }
 
-fn resize_preview(frame: &dicom::Frame, window: Window, limit: usize) -> ColorImage {
+fn resize_preview(frame: &dicom::Frame, window: Window, limit: usize, inverted: bool) -> ColorImage {
     let [width, height] = frame.dimensions;
     let size @ [w, h] = preview_size(frame.dimensions, limit);
     let sample = |convert: &dyn Fn(usize) -> Color32| {
@@ -10733,9 +10858,9 @@ fn resize_preview(frame: &dicom::Frame, window: Window, limit: usize) -> ColorIm
     let pixels = match &frame.pixels {
         dicom::Pixels::Gray(values) if size == frame.dimensions => values
             .iter()
-            .map(|&value| window.gray(value, frame.inverse))
+            .map(|&value| window.gray(value, frame.inverse ^ inverted))
             .collect(),
-        dicom::Pixels::Gray(values) => sample(&|i| window.gray(values[i], frame.inverse)),
+        dicom::Pixels::Gray(values) => sample(&|i| window.gray(values[i], frame.inverse ^ inverted)),
         dicom::Pixels::Rgb(values) if size == frame.dimensions => values.to_vec(),
         dicom::Pixels::Rgb(values) => sample(&|i| values[i]),
         dicom::Pixels::Deferred(_) => unreachable!("resolve frame before rendering"),
@@ -10798,6 +10923,7 @@ mod tests {
                 slab: Slab::Average,
                 moving: false,
                 overlay: 0,
+                inverted: false,
             },
             cross: Vec3::Z * position as f32,
             field: None,
@@ -11487,13 +11613,151 @@ mod tests {
     }
 
     #[test]
-    fn edit_mpr_wall_without_moving_crosshair() {
-        for projected in [false,true] {
-            edit_mpr_case(projected);
+    fn inversion_button_theme_and_size() {
+        let saved = Language::current();
+        let themes = theme::Manager::load();
+        for (id, dark) in [("voxel-dark", true), ("voxel-light", false)] {
+            let colors = themes.entry(id).unwrap().theme.palette();
+            assert_ne!(colors.accent, colors.surface_alt);
+            for language in [Language::Russian, Language::English] {
+                language.activate();
+                for width in [850., 1440.] {
+                    let ctx = Context::default();
+                    theme::apply(&ctx, colors, dark, false);
+                    let _ = ctx.run(RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO,vec2(width,600.))),
+                        ..Default::default()
+                    }, |ctx| {
+                        CentralPanel::default().show(ctx, |ui| {
+                            for state in [false, true] {
+                                let original = ui.selectable_label(state, tr("Инверсия","Invert")).rect.size();
+                                let mut value = state;
+                                let measured = ui.scope(|ui| invert_button(ui, &mut value));
+                                assert_eq!(measured.response.rect.size(),original);
+                                assert_eq!(value, state);
+                            }
+                        });
+                    });
+                }
+            }
+        }
+        saved.activate();
+    }
+
+    #[test]
+    fn beta_polarity_after_window_and_modality() {
+        use dicom_core::{Tag, VR};
+        for (modality, adaptive) in [("CT",false),("MR",false),("DX",true),("CR",true),("MG",true),("DR",true),("ZZ",false),("",false)] {
+            for (photo,shape,expected) in [
+                ("MONOCHROME1","",true),("MONOCHROME1","INVERSE",true),
+                ("MONOCHROME2","IDENTITY",false),("MONOCHROME2","INVERSE",true),
+                ("MONOCHROME2","",false),
+            ] {
+                let mut obj = dicom::tests::ct(1,0.,1,"1.2.3");
+                obj.put_str(Tag(0x28,4), VR::CS, photo);
+                if modality.is_empty() { obj.remove_element(Tag(8,0x60)); }
+                else { obj.put_str(Tag(8,0x60), VR::CS, modality); }
+                if !shape.is_empty() { obj.put_str(Tag(0x2050,0x20), VR::CS, shape); }
+                let mut loader = dicom::Loader::default();
+                loader.object(obj).unwrap();
+                let lib = loader.finish().unwrap();
+                let series = &lib.series[0];
+                assert_eq!(radiograph(&series.modality),adaptive);
+                let frame = &series.frames[0];
+                assert_eq!(frame.inverse,expected);
+                let Pixels::Gray(values) = &frame.pixels else { panic!() };
+                let original = values.to_vec();
+                for window in [Window::linear(-1000.,200.),Window::linear(40.,400.)] {
+                    let a = resize_preview(frame,window,64,false);
+                    let b = resize_preview(frame,window,64,true);
+                    for (x,y) in a.pixels.iter().zip(b.pixels) { assert_eq!(x.r(),255-y.r()); }
+                }
+                assert_eq!(original.as_slice(),values.as_ref());
+            }
+        }
+        let mut frame = test_series("RGB","DX").frames[0].clone();
+        frame.pixels = Pixels::Rgb(vec![Color32::RED;4]);
+        assert!(!frame.grayscale());
+        assert_eq!(resize_preview(&frame,Window::linear(40.,400.),64,true).pixels,[Color32::RED;4]);
+    }
+
+    #[test]
+    fn beta_projection_precedes_polarity() {
+        let mut series = spatial_test_series();
+        for (z, frame) in Arc::get_mut(&mut series).unwrap().frames.iter_mut().enumerate() {
+            frame.pixels = Pixels::Gray(vec![z as f32; 64].into());
+        }
+        let volume = series.volume().unwrap();
+        let image = |invert, method| volume.slice(Plane::Axial, volume.center(),
+            Window::linear(4., 9.), invert, 64, (4., method));
+        let max = image(false, Slab::Maximum);
+        assert!(max.pixels[0].r() > image(false, Slab::Minimum).pixels[0].r());
+        for (a, b) in max.pixels.iter().zip(image(true, Slab::Maximum).pixels) {
+            assert_eq!(a.r(), 255 - b.r());
         }
     }
 
-    fn edit_mpr_case(projected:bool) {
+    #[test]
+    fn beta_rotated_lps_markers() {
+        for plane in Plane::ALL {
+            let (u, v, _, reverse) = plane.axes();
+            let right = Vec3::AXES[u];
+            let down = Vec3::AXES[v] * if reverse { -1. } else { 1. };
+            let [l,r,t,b] = plane.markers();
+            assert_eq!(plane_labels(right,down,0.), [l,r,t,b]);
+            assert_eq!(plane_labels(right,down,90_f32.to_radians()), [b,t,l,r]);
+            assert_eq!(plane_labels(right,down,180_f32.to_radians()), [r,l,b,t]);
+            assert_eq!(plane_labels(right,down,270_f32.to_radians()), [t,b,r,l]);
+        }
+    }
+
+    #[test]
+    fn beta_anisotropic_plane_roundtrip() {
+        let extent = vec2(256.*0.7,128.*1.2);
+        for degrees in [0_f32,30.,45.,90.,180.,270.,-37.25] {
+            let angle = degrees.to_radians();
+            let size = fit_size(vec2(700.,540.),extent.x/extent.y,angle)*1.6;
+            let view = ImageView::new(Rect::from_center_size(pos2(330.,280.),size),angle);
+            let origin = pos2(0.2,0.3);
+            let recover = |mm: Vec2| (view.uv(view.to_screen(origin+mm/extent))-origin)*extent;
+            let a = recover(vec2(30.,40.));
+            let b = recover(vec2(-20.,15.));
+            assert!((a.length()-50.).abs()<0.001);
+            assert!(a.normalized().dot(b.normalized()).abs()<0.0001);
+            assert!(recover(Vec2::ZERO).length()<0.001);
+        }
+    }
+
+    #[test]
+    fn beta_panes_are_independent() {
+        let ctx = Context::default();
+        let mut v = Viewer::new(&eframe::CreationContext::_new_kittest(ctx.clone()),vec![]);
+        v.present_primary(&ctx,spatial_test_series(),false,true);
+        *v.polarity().unwrap() = true;
+        v.source.frame = 2;
+        assert!(v.source.inverted);
+        v.layout = Layout::Combined;
+        v.focused = 1;
+        *v.polarity().unwrap() = true;
+        v.mpr_rotation[1] = 0.7;
+        assert_eq!(v.mpr_inverted,[false,true,false]);
+        assert_eq!(v.mpr_rotation[0],0.);
+        v.focused = 3;
+        assert!(v.polarity().is_none());
+        v.present_primary(&ctx,test_series("Other","Other"),false,true);
+        assert!(!v.source.inverted);
+        assert_eq!(v.mpr_inverted,[false;3]);
+        assert_eq!(v.mpr_rotation,[0.;3]);
+    }
+
+    #[test]
+    fn edit_mpr_wall_without_moving_crosshair() {
+        for projected in [false,true] {
+            for degrees in [0_f32,30.,45.,90.,180.,270.,-37.] { edit_mpr_case(projected, degrees.to_radians()); }
+        }
+    }
+
+    fn edit_mpr_case(projected:bool, angle:f32) {
         let ctx=Context::default();
         let mut v=Viewer::new(&eframe::CreationContext::_new_kittest(ctx.clone()),vec![]);
         let s=spatial_test_series();
@@ -11505,7 +11769,8 @@ mod tests {
         v.select_layout(Layout::Plane(plane));
         let cross=v.cross;
         v.assign_tool(PointerButton::Primary,Tool::Scroll);
-        let req=v.mpr_request(&volume,plane,None,false);
+        v.mpr_rotation[0] = angle;
+        let req=v.mpr_request(&volume,plane,None,false,plane.index());
         v.mpr[0].publish(&ctx,plane,req,volume.slice(plane,cross,v.source.window,false,512,(0.,v.slab)));
         let start=pos2(0.20,0.30);
         let finish=pos2(0.65,0.30);

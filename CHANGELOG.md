@@ -1,5 +1,10 @@
 # Voxel changelog
 
+## 1.1.1 — Viewer Refinement Update
+
+- [English](https://github.com/Nick-Rashevsky/voxel/blob/v1.1.1/RELEASE_NOTES_EN.md) • Vulkan first, graphics API selection, monochrome inversion, adaptive toolbar and independent MPR rotation.
+- [Русский](https://github.com/Nick-Rashevsky/voxel/blob/v1.1.1/RELEASE_NOTES_RU.md) • Приоритет Vulkan, выбор API, инверсия, адаптивная панель и вращение MPR.
+
 ## 1.1.0 — Clinical Workflow Update
 
 - [English](RELEASE_NOTES_EN.md) • PACS recovery and progressive retrieval, cache controls, Caliper, series drag and drop, shortcut table, grouped WBVR presets and Natural Bone.
