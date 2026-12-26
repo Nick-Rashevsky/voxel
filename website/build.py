@@ -24,6 +24,8 @@ def page(ru):
 <script src="assets/site.js"></script><link rel="stylesheet" href="assets/site.css"></head><body id="top">''']
  add=a.append
  nav=dict(features=t('Features','Возможности'),gallery=t('Gallery','Галерея'),downloads=t('Downloads','Загрузки'),roadmap=t('Roadmap','Развитие'),support=t('Support','Поддержка'))
+ photos=[row for row in gallery if row[-1] and (out/'assets/gallery'/row[-1]).is_file()]
+ if not photos:nav.pop('gallery')
  brand=link('#top','<img width="39" height="39" src="assets/logo.png" alt="">Voxel','brand')
  gh=icon('github')+'GitHub'
  license=link(repo+'/blob/main/LICENSE','GPL-3.0-only')
@@ -46,11 +48,11 @@ def page(ru):
  add(f'<span>{t("Open source","Открытый код")} · {license}<br>{t("Built with Rust","Написано на Rust")}</span></div>')
  status=t('In preparation','Готовится к выпуску') if pending else t('Released','Выпущено')
  changes=notes+t('RELEASE_NOTES_EN.md','RELEASE_NOTES_RU.md')
- add(f'''<section id="news"><div class="eyebrow">{t("What's new","Что нового")}　 /　 Voxel {target}　 ·　 {status}</div><h2>Clinical Workflow Update</h2><div class="grid">''')
+ add(f'''<section id="news"><div class="eyebrow">{t("What's new","Что нового")}　 /　 Voxel {target}　 ·　 {status}</div><h2>{t("Viewer Refinement Update","Совершенствование визуализации")}</h2><div class="grid">''')
  def item(h,p):add(f'<article><h3>{h}</h3><p>{p}</p></article>')
- item(t('PACS & local cache','PACS и локальный кеш'),t('Open complete series while the rest arrive when PACS provides a series list. Retry interrupted transfers and clear recent studies individually or together.','Если PACS передаёт список серий, откройте готовую серию до конца загрузки исследования. Доступны повторные попытки и очистка недавних исследований по одному или сразу.'))
- item(t('Caliper & drag and drop','Caliper и перенос серий'),t('Project lengths and angles onto compatible parallel slices. Measurements stay planar. Drop another series without leaving 2D, MPR, MPR+3D or 3D.','Проецируйте длины и углы на совместимые параллельные срезы. Измерения остаются плоскими. Перетаскивайте серии с сохранением режима 2D, MPR, MPR+3D или 3D.'))
- item(t('CT tissue presets','Тканевые пресеты КТ'),t('Universal LUTs and tissue presets now have separate groups. CT Bone uses Natural Bone colors with the same opacity. Several presets, including Lungs, remain experimental.','Универсальные LUT и тканевые пресеты разделены на группы. CT Bone получил палитру Natural Bone без изменения непрозрачности. Ряд пресетов, включая Lungs, остаётся экспериментальным.'))
+ item(t('Graphics API','Графический API'),t('Windows and Linux try Vulkan first. Choose a different API in settings and restart. Windows also supports DirectX 12. OpenGL has limited 3D support.','В Windows и Linux первым запускается Vulkan. Для смены API выберите его в настройках и перезапустите Voxel. В Windows доступен DirectX 12. В OpenGL ограничено аппаратное 3D.'))
+ item(t('Image polarity','Полярность изображения'),t('Press I to invert the active monochrome pane. On DX, CR, MG and DR images the toolbar shows a high-contrast Invert button.','Нажмите I для инверсии активной монохромной области. Для DX, CR, MG и DR панель показывает контрастную кнопку инверсии.'))
+ item(t('MPR rotation','Вращение MPR'),t('Rotate each flat MPR or MPR+3D view independently while keeping measurements and the 3D camera in place.','Вращайте плоские области MPR и MPR+3D независимо друг от друга с сохранением измерений и положения камеры 3D.'))
  add('</div><p>'+t('Separate test builds exist for macOS and Android.','Для macOS и Android есть отдельные тестовые сборки.')+'</p>'+link(changes,t('Full release notes','Все изменения')+' ↗')+'</section>')
  add(section('features',nav['features'])+'<div class="grid">')
  for h,p in [
@@ -60,17 +62,17 @@ def page(ru):
  (t('Clinical workflow','Работа с исследованиями'),t('Retrieve studies from PACS and edit measurements in 2D and MPR. See the workflow changes in','Загружайте исследования из PACS и редактируйте измерения в 2D и MPR. Изменения в')+' '+link('#news','Voxel '+target)),
  ('Voxel Vault',t('Store studies locally with encryption. Export copies with identifying metadata removed. Always check pixels for embedded identifiers.','Храните исследования локально в зашифрованном виде. Удаляйте идентификаторы из метаданных при экспорте копий. Проверяйте надписи внутри снимков.')),
  (t('Cross-platform','Платформы'),t('Stable on Windows and Linux. Experimental macOS and Android builds may differ in functionality.','Стабильные версии для Windows и Linux. В экспериментальных сборках macOS и Android набор функций может отличаться.'))]:item(h,p)
- add('</div></section>'+section('gallery',nav['gallery']))
- if not any(g[-1] for g in gallery):add('<p>'+t('Screenshots will appear here after privacy review and approval.','Снимки интерфейса появятся после проверки конфиденциальности и согласования публикации.')+'</p>')
- add('<div class="gallery">')
- for en,ru1,c,d,img in gallery:
-  label=t(en,ru1)
-  cap=t(c,d)
-  if img:
-   assert (out/'assets/gallery'/img).is_file()
-   add(f'<a class="photo" href="assets/gallery/{img}"><img loading="lazy" src="assets/gallery/{img}" alt="{label} — {cap}">{label}<small>{cap}</small></a>')
-  else:add(f'<div>{label}<small>{cap}</small></div>')
- add(f'''</div><dialog aria-label="{nav['gallery']}"><div><button aria-label="{t('Previous','Назад')}">←</button><button aria-label="{t('Next','Вперёд')}">→</button><button aria-label="{t('Close','Закрыть')}">×</button></div><img alt=""><p aria-live="polite"></p></dialog></section>''')
+ add('</div></section>')
+ if photos:
+  add(section('gallery',nav['gallery']))
+  add('<div class="gallery">')
+  for en,ru1,c,d,img in photos:
+   label=t(en,ru1)
+   cap=t(c,d)
+   if img:
+    assert (out/'assets/gallery'/img).is_file()
+    add(f'<a class="photo" href="assets/gallery/{img}"><img loading="lazy" src="assets/gallery/{img}" alt="{label} — {cap}">{label}<small>{cap}</small></a>')
+  add(f'''</div><dialog aria-label="{nav['gallery']}"><div><button aria-label="{t('Previous','Назад')}">←</button><button aria-label="{t('Next','Вперёд')}">→</button><button aria-label="{t('Close','Закрыть')}">×</button></div><img alt=""><p aria-live="polite"></p></dialog></section>''')
  add(section('tech',t('Native performance','Нативная производительность'))+'<p>'+t('Rust and egui / eframe power the desktop app. Two rendering engines and adjustable quality profiles accommodate different GPUs. Voxel processes images locally without a required cloud service.','Десктопное приложение написано на Rust с интерфейсом egui / eframe. Два движка и профили качества позволяют адаптировать рендеринг к разным GPU. Изображения обрабатываются локально без обязательного облака.')+'</p><strong>Rust　 /　 egui + eframe　 /　 wgpu + WGSL　 /　 Vulkan · DirectX 12 · OpenGL</strong></section>')
  add(section('downloads',nav['downloads'])+'<p>'+t('Verify the package and back up settings and Vault before upgrading. Use current graphics drivers. Linux requires X11 or Wayland.','Проверьте пакет и создайте резервную копию настроек и Vault перед обновлением. Используйте актуальные драйверы графики. Для Linux нужен X11 или Wayland.')+'</p>')
  for ch in ['stable','experimental']:
@@ -86,9 +88,9 @@ def page(ru):
     if label=='Universal Linux':label=t(label,'Универсальный Linux')
     add('<div class="pkg"><div>'+label+('<small>'+n+'</small>' if n else '')+'</div>'+(link(file(v,n),icon('down')+t('Download','Скачать')) if n else '<small>'+t('Awaiting publication','Ожидает публикации')+'</small>')+'<details><summary>'+t('Installation','Установка')+'</summary><p>'+t(en,ru2)+(f' <code>{cmd[0]}{n}</code>' if cmd else '')+'</p></details></div>')
    add('</div></div>')
- add('<div class="links">'+link(latest,t('Release notes','Описание релиза'))+link(repo+'/blob/v'+stable+'/'+t('README.md','README_RU.md')+'#'+t('installation','установка'),t('Installation guide','Инструкция'))+link(file(stable,checks),'SHA256')+link(repo+'/tree/v'+stable,t('Source code','Исходный код'))+link(rel,t('GitHub Releases','Релизы GitHub'))+'</div></section>')
+ add('<div class="links">'+link(latest,t('Release notes','Описание релиза'))+link(repo+'/blob/v'+stable+'/'+t('README.md','README_RU.md')+'#'+t('installation-and-updates','установка-и-обновление'),t('Installation guide','Инструкция'))+link(file(stable,checks),'SHA256')+link(file(stable,'Voxel-'+stable+'-FULL-SOURCE.tar.zst'),t('Source code','Исходный код'))+link(rel,t('GitHub Releases','Релизы GitHub'))+'</div></section>')
  add(section('roadmap',nav['roadmap']))
- item('Voxel '+target+' · Clinical Workflow Update',status+' · '+link('#news',t('Update overview','Обзор изменений')))
+ item('Voxel '+target+' · Viewer Refinement Update',status+' · '+link('#news',t('Update overview','Обзор изменений')))
  item('Voxel 1.2.0 · 3D Toolkit Overhaul',t('Planned','В планах')+'<br><strong>'+t('Beyond visualization. Take control of the volume.','За пределами визуализации. Полный контроль над объёмом.')+'</strong><br>'+t('3D scissors, clipping planes and box, connected components, bone removal, 3D measurements and mesh export.','3D-ножницы, секущие плоскости и рамка отсечения, связные компоненты, удаление костей, 3D-измерения и экспорт сетки.'))
  item(t('Future directions','Перспективы'),t('Vascular analysis, NASCET / ECST, segmentation, volumetry, CPR, Voxel Extensions and Voxel Continuity.','Анализ сосудов, NASCET / ECST, сегментация, волюметрия, CPR, Voxel Extensions и Voxel Continuity.'))
  add('</section>'+section('open',t('Core First. Local First.','В центре — ядро и локальная работа.'))+'<p>'+t('A practicing physician builds Voxel for everyday imaging work. Local processing helps protect privacy and open code makes the viewer transparent. The desktop core is free without a required account, subscription or time limit.','Практикующий врач создаёт Voxel для повседневной работы со снимками. Локальная обработка помогает сохранять конфиденциальность, а открытый код позволяет проверить работу программы. Базовый десктопный просмотрщик бесплатен без обязательной регистрации, подписки и ограничения срока использования.')+'</p>'+license+' · '+link(repo,'GitHub')+'</section>')

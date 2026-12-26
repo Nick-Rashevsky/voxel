@@ -28,6 +28,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(e.key==='Escape' && nav.classList.contains('open')){toggle(false);menu.focus()}
  })
  const photos=[...document.querySelectorAll('.photo')],box=document.querySelector('dialog')
+ if(!box || !photos.length)return
  let index
  function show(i){
   index=(i+photos.length)%photos.length
